@@ -1,24 +1,196 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de-CH">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ninan · Tür 18</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ninan · Tür 18 · 24times26</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f172a; color: #e2e8f0;
-         font-family: system-ui, -apple-system, sans-serif; text-align: center; padding: 24px; box-sizing: border-box; }
-  .logo { font-size: 72px; }
-  h1 { margin: 8px 0; }
-  p { max-width: 32rem; line-height: 1.5; color: #94a3b8; }
-  a { color: #fbbf24; }
+  :root { --bg:#0c0705; --fg:#e7e5e4; --acc:#fb923c; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--fg);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+  #cvWrap { position:fixed; inset:0; }
+  canvas { width:100%; height:100%; display:block; }
+  #dim { position:fixed; inset:0; background:#000; opacity:0; pointer-events:none; transition:opacity 2s linear; z-index:2; }
+  #ui { position:fixed; left:0; right:0; bottom:0; z-index:5; padding:16px; display:flex; flex-direction:column; gap:12px;
+    background:linear-gradient(0deg, rgba(12,7,5,.95), transparent); align-items:center; }
+  #times { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  .tbtn { font:inherit; font-weight:800; font-size:17px; padding:13px 20px; border-radius:999px; border:2px solid rgba(251,146,60,.5);
+    background:rgba(251,146,60,.12); color:var(--fg); cursor:pointer; }
+  .tbtn.sel { background:var(--acc); color:#431407; border-color:var(--acc); }
+  #startBtn { font:inherit; font-weight:800; font-size:19px; padding:15px 34px; border-radius:16px; border:0;
+    background:var(--acc); color:#431407; cursor:pointer; }
+  #startBtn:disabled { opacity:.4; }
+  #state { font-size:15px; color:#fdba74; font-weight:700; min-height:20px; }
+  #label { position:fixed; top:12px; left:0; right:0; text-align:center; color:rgba(253,186,116,.8); font-size:14px;
+    font-weight:700; letter-spacing:.1em; text-transform:uppercase; pointer-events:none; z-index:5; }
 </style>
 </head>
 <body>
-<main>
-  <div class="logo">🔥</div>
-  <h1>Ninan</h1>
-  <p>Knisterndes Lagerfeuer, das mit dem Einschlaf-Timer erlischt.</p>
-  <p>Tür 18 öffnet am 18. Dezember. · <a href="https://github.com/24times26/mng-overview">24times26</a></p>
-</main>
+<div id="cvWrap"><canvas id="cv"></canvas></div>
+<div id="dim"></div>
+<div id="label">Ninan · Lagerfeuer mit Einschlaf-Timer</div>
+<div id="ui">
+  <div id="state">Timer wählen und starten</div>
+  <div id="times">
+    <button class="tbtn" data-min="10">10 Min</button>
+    <button class="tbtn sel" data-min="20">20 Min</button>
+    <button class="tbtn" data-min="30">30 Min</button>
+    <button class="tbtn" data-min="60">60 Min</button>
+  </div>
+  <button id="startBtn">Feuer starten 🔥</button>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const dim = document.getElementById('dim'), state = document.getElementById('state'), startBtn = document.getElementById('startBtn');
+  let W = 0, H = 0, dpr = 1;
+  let particles = [], embers = [], running = false, raf = 0, last = 0;
+  let total = 20 * 60, endAt = 0, audio = null, noiseSrc = null, popTimer = 0, wakeLock = null;
+  let minutes = 20;
+
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize); resize();
+
+  document.querySelectorAll('.tbtn').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.tbtn').forEach(x => x.classList.remove('sel'));
+    b.classList.add('sel'); minutes = +b.dataset.min;
+  }));
+
+  function ensureAudio() {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    return audio;
+  }
+  function startCrackle() {
+    const ac = ensureAudio();
+    // durchgehendes leises Rauschen
+    const len = ac.sampleRate * 2;
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * 0.35;
+    noiseSrc = ac.createBufferSource(); noiseSrc.buffer = buf; noiseSrc.loop = true;
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.6;
+    const g = ac.createGain(); g.gain.value = 0.05;
+    noiseSrc.connect(bp).connect(g).connect(ac.destination);
+    noiseSrc.start();
+    // zufällige Knacks
+    const pop = () => {
+      if (!running) return;
+      const t = ac.currentTime;
+      const o = ac.createOscillator(), og = ac.createGain();
+      o.type = 'square'; o.frequency.value = 2000 + Math.random() * 3000;
+      og.gain.setValueAtTime(0.0001, t);
+      og.gain.exponentialRampToValueAtTime(0.08 + Math.random() * 0.08, t + 0.005);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.03 + Math.random() * 0.04);
+      o.connect(og).connect(ac.destination); o.start(t); o.stop(t + 0.09);
+      popTimer = setTimeout(pop, 120 + Math.random() * 900);
+    };
+    pop();
+  }
+  function stopAudio() {
+    clearTimeout(popTimer);
+    try { if (noiseSrc) noiseSrc.stop(); } catch (e) {}
+    noiseSrc = null;
+  }
+  async function holdWake() {
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  }
+
+  function intensity() {
+    if (!running) return 1;
+    const left = Math.max(0, endAt - performance.now());
+    return 0.08 + 0.92 * (left / (total * 1000));
+  }
+
+  function spawn() {
+    const k = intensity();
+    const baseX = W / 2, baseY = H * 0.78;
+    const n = Math.round(3 * k) + 1;
+    for (let i = 0; i < n; i++) {
+      particles.push({
+        x: baseX + (Math.random() - 0.5) * 70,
+        y: baseY - Math.random() * 10,
+        vx: (Math.random() - 0.5) * 30,
+        vy: -(60 + Math.random() * 160) * (0.4 + 0.6 * k),
+        r: 2 + Math.random() * 4 * k,
+        life: 0, max: 0.8 + Math.random() * 1.2,
+        hue: 15 + Math.random() * 35
+      });
+    }
+  }
+
+  function draw() {
+    const k = intensity();
+    ctx.clearRect(0, 0, W, H);
+    // Hintergrund
+    const g = ctx.createRadialGradient(W / 2, H * 0.8, 20, W / 2, H * 0.8, Math.max(W, H) * 0.7);
+    g.addColorStop(0, 'rgba(120,40,10,' + (0.55 * k + 0.05) + ')');
+    g.addColorStop(1, 'rgba(12,7,5,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // Glut
+    const gg = ctx.createRadialGradient(W / 2, H * 0.78, 4, W / 2, H * 0.78, 90 * k + 10);
+    gg.addColorStop(0, 'rgba(251,191,36,' + (0.9 * k) + ')');
+    gg.addColorStop(0.5, 'rgba(249,115,22,' + (0.6 * k) + ')');
+    gg.addColorStop(1, 'rgba(185,28,28,0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.arc(W / 2, H * 0.78, 90 * k + 10, 0, 6.29); ctx.fill();
+    // Holzscheite
+    ctx.fillStyle = '#5b3a1e';
+    ctx.save(); ctx.translate(W / 2, H * 0.8); ctx.rotate(-0.25); ctx.fillRect(-70, -10, 140, 18); ctx.restore();
+    ctx.save(); ctx.translate(W / 2, H * 0.8); ctx.rotate(0.25); ctx.fillRect(-70, -10, 140, 18); ctx.restore();
+    // Partikel
+    for (const p of particles) {
+      const a = Math.max(0, 1 - p.life / p.max) * k;
+      ctx.fillStyle = 'hsla(' + p.hue + ',100%,' + (50 + 20 * a) + '%,' + a + ')';
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.5 + a), 0, 6.29); ctx.fill();
+    }
+    // Bildschirm dimmt mit der Glut
+    dim.style.opacity = String(0.75 * (1 - k));
+  }
+
+  function loop(now) {
+    if (!running && particles.length === 0) return;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    spawn();
+    particles = particles.filter(p => p.life < p.max && p.y > -20);
+    for (const p of particles) { p.life += dt; p.x += p.vx * dt + Math.sin((p.life + p.r) * 6) * 0.6; p.y += p.vy * dt; p.vy -= 12 * dt; }
+    draw();
+    if (running) {
+      const left = endAt - now;
+      const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000);
+      state.textContent = 'Noch ' + m + ':' + String(s).padStart(2, '0') + ' – die Glut erlischt …';
+      if (left <= 0) return finish();
+    }
+    raf = requestAnimationFrame(loop);
+  }
+
+  function start() {
+    ensureAudio(); startCrackle(); holdWake();
+    total = minutes * 60; endAt = performance.now() + total * 1000;
+    running = true; last = performance.now();
+    startBtn.disabled = true; startBtn.textContent = 'Läuft … 😴';
+    state.textContent = 'Noch ' + minutes + ':00';
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+  }
+  function finish() {
+    running = false;
+    state.textContent = 'Gute Nacht! 🌙 Die Glut ist erloschen.';
+    startBtn.disabled = false; startBtn.textContent = 'Nochmal starten 🔥';
+    stopAudio();
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    const fade = () => { if (particles.length) { raf = requestAnimationFrame(fade); } else { draw(); } };
+    fade();
+  }
+  startBtn.addEventListener('click', start);
+  // Idle-Feuer vor dem Start
+  draw();
+})();
+</script>
 </body>
 </html>
