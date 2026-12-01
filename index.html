@@ -2,7 +2,7 @@
 <html lang="de-CH">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ninan · Tür 18 · 24times26</title>
 <style>
   :root { --bg:#0c0705; --fg:#e7e5e4; --acc:#fb923c; }
@@ -25,11 +25,30 @@
   #label { position:fixed; top:12px; left:0; right:0; text-align:center; color:rgba(253,186,116,.8); font-size:14px;
     font-weight:700; letter-spacing:.1em; text-transform:uppercase; pointer-events:none; z-index:5; }
 </style>
+<style>
+:root { --fg:#fff4e5; --acc:#ffc184; }
+#label { top:max(14px,env(safe-area-inset-top)); color:#ffe0b2; font-size:1.15rem; text-transform:none; }
+#hide { position:fixed; top:calc(max(14px,env(safe-area-inset-top)) + 2rem); right:max(12px,env(safe-area-inset-right)); z-index:6; }
+#ui { padding:max(9px,env(safe-area-inset-top)) max(9px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(9px,env(safe-area-inset-left)); gap:6px; }
+#ui[hidden] { display:none; }
+#times,.actions { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; }
+.tbtn,#startBtn { padding:7px 12px; font-size:clamp(.8rem,3.6vw,1rem); }
+#mute,#hide { background:#22150f; color:var(--fg); border:1px solid #9c7256; border-radius:14px; padding:0 10px; font:inherit; font-size:.8rem; cursor:pointer; }
+#feedback,#wakeNote { margin:0; color:#ffdbc8; font-size:.8rem; }
+button:active { transform:scale(.97); }
+@media(prefers-reduced-motion:reduce) { #dim { transition:none; } }
+</style>
+<style>
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+button:where(:not([disabled])) { min-height: 44px; min-width: 44px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+</style>
 </head>
 <body>
 <div id="cvWrap"><canvas id="cv"></canvas></div>
 <div id="dim"></div>
-<div id="label">Ninan · Lagerfeuer mit Einschlaf-Timer</div>
+<div id="label">Ninan</div>
+<button id="hide" aria-expanded="true">Bedienung ausblenden</button>
 <div id="ui">
   <div id="state">Timer wählen und starten</div>
   <div id="times">
@@ -38,14 +57,20 @@
     <button class="tbtn" data-min="30">30 Min</button>
     <button class="tbtn" data-min="60">60 Min</button>
   </div>
-  <button id="startBtn">Feuer starten 🔥</button>
+  <div class="actions"><button id="startBtn">Feuer starten</button><button id="mute" aria-pressed="false">Ton aus</button></div>
+  <p id="feedback" role="status" hidden></p>
+  <p id="wakeNote" role="status" hidden>Der Bildschirm kann sich während des Timers automatisch sperren.</p>
 </div>
 <script>
 (() => {
   const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
   const dim = document.getElementById('dim'), state = document.getElementById('state'), startBtn = document.getElementById('startBtn');
   let W = 0, H = 0, dpr = 1;
-  let particles = [], embers = [], running = false, raf = 0, last = 0;
+  let particles = [], running = false, finished = false, raf = 0, last = 0, spawnBudget = 0;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let muted = false, audioGain = null, wakePending = false, lastSecond = -1, deadline = 0, audioRequest = 0;
+  const feedback = document.getElementById('feedback');
+  function message(text) { feedback.textContent = text; feedback.hidden = !text; }
   let total = 20 * 60, endAt = 0, audio = null, noiseSrc = null, popTimer = 0, wakeLock = null;
   let minutes = 20;
 
@@ -55,20 +80,36 @@
     cv.width = W * dpr; cv.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-  window.addEventListener('resize', resize); resize();
+  window.addEventListener('resize', () => { resize(); if (!running) draw(); }); resize();
 
-  document.querySelectorAll('.tbtn').forEach(b => b.addEventListener('click', () => {
-    document.querySelectorAll('.tbtn').forEach(x => x.classList.remove('sel'));
-    b.classList.add('sel'); minutes = +b.dataset.min;
-  }));
+  const options = [...document.querySelectorAll('.tbtn')];
+  function selectMinutes(value) {
+    minutes = value;
+    options.forEach(option => {
+      const selected = +option.dataset.min === minutes;
+      option.classList.toggle('sel', selected);
+      option.setAttribute('aria-pressed', String(selected));
+    });
+  }
+  options.forEach(option => option.onclick = () => selectMinutes(+option.dataset.min));
+  selectMinutes(minutes);
 
-  function ensureAudio() {
+  async function ensureAudio() {
     if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === 'suspended') audio.resume();
+    if (audio.state !== 'running') await audio.resume();
+    if (audio.state !== 'running') throw new Error('Audio unavailable');
     return audio;
   }
-  function startCrackle() {
-    const ac = ensureAudio();
+  async function startCrackle() {
+    const request = ++audioRequest;
+    let ac;
+    try { ac = await ensureAudio(); }
+    catch { if (request === audioRequest) message('Ton ist hier nicht verfügbar. Das Feuer läuft ohne Ton.'); return; }
+    if (request !== audioRequest || !running || muted || noiseSrc) return;
+    const master = ac.createGain();
+    master.gain.value = intensity();
+    master.connect(ac.destination);
+    audioGain = master;
     // durchgehendes leises Rauschen
     const len = ac.sampleRate * 2;
     const buf = ac.createBuffer(1, len, ac.sampleRate);
@@ -77,40 +118,51 @@
     noiseSrc = ac.createBufferSource(); noiseSrc.buffer = buf; noiseSrc.loop = true;
     const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.6;
     const g = ac.createGain(); g.gain.value = 0.05;
-    noiseSrc.connect(bp).connect(g).connect(ac.destination);
+    noiseSrc.connect(bp).connect(g).connect(master);
     noiseSrc.start();
     // zufällige Knacks
     const pop = () => {
-      if (!running) return;
+      if (!running || muted || request !== audioRequest) return;
       const t = ac.currentTime;
       const o = ac.createOscillator(), og = ac.createGain();
       o.type = 'square'; o.frequency.value = 2000 + Math.random() * 3000;
       og.gain.setValueAtTime(0.0001, t);
-      og.gain.exponentialRampToValueAtTime(0.08 + Math.random() * 0.08, t + 0.005);
+      og.gain.exponentialRampToValueAtTime(0.025 + Math.random() * 0.035, t + 0.005);
       og.gain.exponentialRampToValueAtTime(0.0001, t + 0.03 + Math.random() * 0.04);
-      o.connect(og).connect(ac.destination); o.start(t); o.stop(t + 0.09);
+      o.connect(og).connect(master); o.start(t); o.stop(t + 0.09);
       popTimer = setTimeout(pop, 120 + Math.random() * 900);
     };
     pop();
   }
   function stopAudio() {
+    audioRequest++;
     clearTimeout(popTimer);
     try { if (noiseSrc) noiseSrc.stop(); } catch (e) {}
     noiseSrc = null;
+    audioGain?.disconnect(); audioGain = null;
   }
   async function holdWake() {
-    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+    if (document.hidden || !running || wakeLock || wakePending) return;
+    const wakeNote = document.getElementById('wakeNote');
+    if (!navigator.wakeLock) { wakeNote.hidden = false; return; }
+    wakePending = true;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      const lock = wakeLock;
+      lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+      if (!running) await lock.release();
+      wakeNote.hidden = true;
+    } catch { if (running) wakeNote.hidden = false; }
+    finally { wakePending = false; }
   }
-
   function intensity() {
-    if (!running) return 1;
-    const left = Math.max(0, endAt - performance.now());
-    return 0.08 + 0.92 * (left / (total * 1000));
+    if (!running) return finished ? 0 : 0.28;
+    return Math.max(0, Math.min(1, (endAt - Date.now()) / Math.min(total * 1000, 60000)));
   }
 
   function spawn() {
     const k = intensity();
-    const baseX = W / 2, baseY = H * 0.78;
+    const baseX = W / 2, baseY = H * 0.68;
     const n = Math.round(3 * k) + 1;
     for (let i = 0; i < n; i++) {
       particles.push({
@@ -128,22 +180,23 @@
   function draw() {
     const k = intensity();
     ctx.clearRect(0, 0, W, H);
+    if (finished) { dim.style.opacity = "1"; return; }
     // Hintergrund
-    const g = ctx.createRadialGradient(W / 2, H * 0.8, 20, W / 2, H * 0.8, Math.max(W, H) * 0.7);
+    const g = ctx.createRadialGradient(W / 2, H * 0.70, 20, W / 2, H * 0.70, Math.max(W, H) * 0.7);
     g.addColorStop(0, 'rgba(120,40,10,' + (0.55 * k + 0.05) + ')');
     g.addColorStop(1, 'rgba(12,7,5,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     // Glut
-    const gg = ctx.createRadialGradient(W / 2, H * 0.78, 4, W / 2, H * 0.78, 90 * k + 10);
+    const gg = ctx.createRadialGradient(W / 2, H * 0.68, 4, W / 2, H * 0.68, 90 * k + 10);
     gg.addColorStop(0, 'rgba(251,191,36,' + (0.9 * k) + ')');
     gg.addColorStop(0.5, 'rgba(249,115,22,' + (0.6 * k) + ')');
     gg.addColorStop(1, 'rgba(185,28,28,0)');
     ctx.fillStyle = gg;
-    ctx.beginPath(); ctx.arc(W / 2, H * 0.78, 90 * k + 10, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(W / 2, H * 0.68, 90 * k + 10, 0, 6.29); ctx.fill();
     // Holzscheite
     ctx.fillStyle = '#5b3a1e';
-    ctx.save(); ctx.translate(W / 2, H * 0.8); ctx.rotate(-0.25); ctx.fillRect(-70, -10, 140, 18); ctx.restore();
-    ctx.save(); ctx.translate(W / 2, H * 0.8); ctx.rotate(0.25); ctx.fillRect(-70, -10, 140, 18); ctx.restore();
+    ctx.save(); ctx.translate(W / 2, H * 0.70); ctx.rotate(-0.25); ctx.fillRect(-70, -10, 140, 18); ctx.restore();
+    ctx.save(); ctx.translate(W / 2, H * 0.70); ctx.rotate(0.25); ctx.fillRect(-70, -10, 140, 18); ctx.restore();
     // Partikel
     for (const p of particles) {
       const a = Math.max(0, 1 - p.life / p.max) * k;
@@ -155,40 +208,70 @@
   }
 
   function loop(now) {
-    if (!running && particles.length === 0) return;
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    spawn();
+    if (!running) return;
+    const left = endAt - Date.now();
+    if (left <= 0) { finish(true); return; }
+    const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    spawnBudget += dt * (reduced.matches ? 12 : 53);
+    if (spawnBudget >= 1) { spawn(); spawnBudget %= 1; }
     particles = particles.filter(p => p.life < p.max && p.y > -20);
-    for (const p of particles) { p.life += dt; p.x += p.vx * dt + Math.sin((p.life + p.r) * 6) * 0.6; p.y += p.vy * dt; p.vy -= 12 * dt; }
-    draw();
-    if (running) {
-      const left = endAt - now;
-      const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000);
-      state.textContent = 'Noch ' + m + ':' + String(s).padStart(2, '0') + ' – die Glut erlischt …';
-      if (left <= 0) return finish();
+    for (const p of particles) { p.life += dt; p.x += (p.vx + Math.sin((p.life + p.r) * 6) * 30) * dt; p.y += p.vy * dt; }
+    const seconds = Math.ceil(left / 1000);
+    if (seconds !== lastSecond) {
+      lastSecond = seconds;
+      state.textContent = 'Noch ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+      if (audioGain) audioGain.gain.setTargetAtTime(intensity(),audio.currentTime,.5);
     }
+    draw();
     raf = requestAnimationFrame(loop);
   }
-
   function start() {
-    ensureAudio(); startCrackle(); holdWake();
-    total = minutes * 60; endAt = performance.now() + total * 1000;
-    running = true; last = performance.now();
-    startBtn.disabled = true; startBtn.textContent = 'Läuft … 😴';
-    state.textContent = 'Noch ' + minutes + ':00';
-    cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+    if (running) { finish(false); return; }
+    finished = false; running = true; message('');
+    document.getElementById('wakeNote').hidden = true;
+    total = minutes * 60; endAt = Date.now() + total * 1000;
+    last = performance.now(); lastSecond = -1;
+    options.forEach(option => { option.disabled = true; });
+    startBtn.textContent = 'Feuer beenden';
+    if (!muted) startCrackle();
+    holdWake();
+    deadline = setTimeout(() => finish(true), total * 1000);
+    raf = requestAnimationFrame(loop);
   }
-  function finish() {
-    running = false;
-    state.textContent = 'Gute Nacht! 🌙 Die Glut ist erloschen.';
-    startBtn.disabled = false; startBtn.textContent = 'Nochmal starten 🔥';
+  function finish(expired) {
+    if (!running) return;
+    running = false; finished = true; particles = [];
+    clearTimeout(deadline); cancelAnimationFrame(raf);
     stopAudio();
+    document.getElementById('wakeNote').hidden = true;
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
-    const fade = () => { if (particles.length) { raf = requestAnimationFrame(fade); } else { draw(); } };
-    fade();
+    options.forEach(option => { option.disabled = false; });
+    state.textContent = expired ? 'Gute Nacht! Die Glut ist erloschen.' : 'Feuer beendet.';
+    startBtn.textContent = 'Feuer starten';
+    draw();
   }
   startBtn.addEventListener('click', start);
-  // Idle-Feuer vor dem Start
+  const mute = document.getElementById('mute');
+  mute.onclick = () => {
+    muted = !muted;
+    mute.setAttribute('aria-pressed', String(muted));
+    mute.textContent = muted ? 'Ton an' : 'Ton aus';
+    if (muted) stopAudio();
+    else if (running) startCrackle();
+  };
+  const hide = document.getElementById('hide'), ui = document.getElementById('ui');
+  hide.onclick = () => {
+    ui.hidden = !ui.hidden;
+    hide.setAttribute('aria-expanded', String(!ui.hidden));
+    hide.textContent = ui.hidden ? 'Bedienung einblenden' : 'Bedienung ausblenden';
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !running) return;
+    if (Date.now() >= endAt) finish(true);
+    else holdWake();
+  });
+  window.addEventListener('pagehide', () => finish(false));
   draw();
 })();
 </script>
