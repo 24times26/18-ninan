@@ -3,276 +3,743 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050304">
 <title>Ninan · Tür 18 · 24times26</title>
 <style>
-  :root { --bg:#0c0705; --fg:#e7e5e4; --acc:#fb923c; }
+  :root { --bg:#050304; --fg:#fff4e5; --acc:#ffb066; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--fg);
-    font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
-  #cvWrap { position:fixed; inset:0; }
-  canvas { width:100%; height:100%; display:block; }
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-user-select:none; user-select:none; }
+  #cv { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
   #dim { position:fixed; inset:0; background:#000; opacity:0; pointer-events:none; transition:opacity 2s linear; z-index:2; }
-  #ui { position:fixed; left:0; right:0; bottom:0; z-index:5; padding:16px; display:flex; flex-direction:column; gap:12px;
-    background:linear-gradient(0deg, rgba(12,7,5,.95), transparent); align-items:center; }
-  #times { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
-  .tbtn { font:inherit; font-weight:800; font-size:17px; padding:13px 20px; border-radius:999px; border:2px solid rgba(251,146,60,.5);
-    background:rgba(251,146,60,.12); color:var(--fg); cursor:pointer; }
-  .tbtn.sel { background:var(--acc); color:#431407; border-color:var(--acc); }
-  #startBtn { font:inherit; font-weight:800; font-size:19px; padding:15px 34px; border-radius:16px; border:0;
-    background:var(--acc); color:#431407; cursor:pointer; }
-  #startBtn:disabled { opacity:.4; }
-  #state { font-size:15px; color:#fdba74; font-weight:700; min-height:20px; }
-  #label { position:fixed; top:12px; left:0; right:0; text-align:center; color:rgba(253,186,116,.8); font-size:14px;
-    font-weight:700; letter-spacing:.1em; text-transform:uppercase; pointer-events:none; z-index:5; }
-</style>
-<style>
-:root { --fg:#fff4e5; --acc:#ffc184; }
-#label { top:max(14px,env(safe-area-inset-top)); color:#ffe0b2; font-size:1.15rem; text-transform:none; }
-#hide { position:fixed; top:calc(max(14px,env(safe-area-inset-top)) + 2rem); right:max(12px,env(safe-area-inset-right)); z-index:6; }
-#ui { padding:max(9px,env(safe-area-inset-top)) max(9px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(9px,env(safe-area-inset-left)); gap:6px; }
-#ui[hidden] { display:none; }
-#times,.actions { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; }
-.tbtn,#startBtn { padding:7px 12px; font-size:clamp(.8rem,3.6vw,1rem); }
-#mute,#hide { background:#22150f; color:var(--fg); border:1px solid #9c7256; border-radius:14px; padding:0 10px; font:inherit; font-size:.8rem; cursor:pointer; }
-#feedback,#wakeNote { margin:0; color:#ffdbc8; font-size:.8rem; }
-button:active { transform:scale(.97); }
-@media(prefers-reduced-motion:reduce) { #dim { transition:none; } }
-</style>
-<style>
-:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
-button:where(:not([disabled])) { min-height: 44px; min-width: 44px; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+  #label { position:fixed; top:max(14px,env(safe-area-inset-top)); left:0; right:0; text-align:center; color:#ffe0b2;
+    font-size:1.15rem; font-weight:800; letter-spacing:.05em; pointer-events:none; z-index:5; text-shadow:0 0 18px rgba(255,140,50,.6); }
+  #hide { position:fixed; top:calc(max(14px,env(safe-area-inset-top)) + 2rem); right:max(12px,env(safe-area-inset-right)); z-index:6; }
+  #ui { position:fixed; left:0; right:0; bottom:0; z-index:5; display:flex; flex-direction:column; align-items:center; gap:7px;
+    padding:30px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+    background:linear-gradient(0deg, rgba(5,3,4,.92) 45%, transparent); }
+  #ui[hidden] { display:none; }
+  .row { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; }
+  button { font:inherit; color:var(--fg); cursor:pointer; min-height:44px; min-width:44px; }
+  button:active { transform:scale(.96); }
+  button:disabled { opacity:.38; cursor:default; transform:none; }
+  .tbtn,.act,#mute,#hide { font-weight:700; font-size:clamp(.76rem,3.3vw,.95rem); padding:6px 12px; border-radius:999px;
+    border:1px solid rgba(255,176,102,.45); background:rgba(255,150,70,.1);
+    -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
+  .tbtn.sel,.act[aria-pressed="true"] { background:var(--acc); color:#3a1405; border-color:var(--acc); }
+  #startBtn { font-weight:800; font-size:clamp(.9rem,3.8vw,1.05rem); padding:8px 22px; border-radius:14px; border:0;
+    background:linear-gradient(180deg,#ffc27a,#ff8a3d); color:#3a1405; box-shadow:0 0 22px rgba(255,130,50,.45); }
+  #state { font-size:15px; color:#fdba74; font-weight:700; min-height:20px; text-align:center; }
+  #hint,#feedback,#wakeNote { margin:0; font-size:.78rem; color:#ffdbc8; text-align:center; }
+  #hint { opacity:.65; }
+  :focus-visible { outline:3px solid currentColor; outline-offset:3px; }
+  @media (prefers-reduced-motion: reduce) { #dim { transition:none; } }
 </style>
 </head>
 <body>
-<div id="cvWrap"><canvas id="cv"></canvas></div>
+<canvas id="cv" aria-label="Lagerfeuer. Tippen zum Stochern, nach oben wischen zum Anfachen."></canvas>
 <div id="dim"></div>
 <div id="label">Ninan</div>
 <button id="hide" aria-expanded="true">Bedienung ausblenden</button>
 <div id="ui">
   <div id="state">Timer wählen und starten</div>
-  <div id="times">
+  <div class="row" id="acts">
+    <button class="act" id="woodBtn">🪵 Holz</button>
+    <button class="act" id="fanBtn">💨 Anfachen</button>
+    <button class="act" id="pokeBtn">✨ Stochern</button>
+    <button class="act" id="mmBtn">🍡 Marshmallow</button>
+    <button class="act" id="rainBtn" aria-pressed="false">🌧️ Regen</button>
+  </div>
+  <div class="row" id="times">
     <button class="tbtn" data-min="10">10 Min</button>
-    <button class="tbtn sel" data-min="20">20 Min</button>
+    <button class="tbtn" data-min="20">20 Min</button>
     <button class="tbtn" data-min="30">30 Min</button>
     <button class="tbtn" data-min="60">60 Min</button>
   </div>
-  <div class="actions"><button id="startBtn">Feuer starten</button><button id="mute" aria-pressed="false">Ton aus</button></div>
+  <div class="row"><button id="startBtn">Feuer starten</button><button id="mute" aria-pressed="false">Ton aus</button></div>
+  <p id="hint">Tippe ins Feuer zum Stochern · Wische hoch zum Anfachen</p>
   <p id="feedback" role="status" hidden></p>
   <p id="wakeNote" role="status" hidden>Der Bildschirm kann sich während des Timers automatisch sperren.</p>
 </div>
 <script>
 (() => {
-  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-  const dim = document.getElementById('dim'), state = document.getElementById('state'), startBtn = document.getElementById('startBtn');
-  let W = 0, H = 0, dpr = 1;
-  let particles = [], running = false, finished = false, raf = 0, last = 0, spawnBudget = 0;
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const dim = $('dim'), state = $('state'), startBtn = $('startBtn'), feedback = $('feedback'), wakeNote = $('wakeNote'), hint = $('hint');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let muted = false, audioGain = null, wakePending = false, lastSecond = -1, deadline = 0, audioRequest = 0;
-  const feedback = document.getElementById('feedback');
+  const rnd = Math.random;
+  const gauss = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('ninan.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('ninan.' + k, JSON.stringify(v)); } catch {} }
+  };
+  function seeded(seed) { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
   function message(text) { feedback.textContent = text; feedback.hidden = !text; }
-  let total = 20 * 60, endAt = 0, audio = null, noiseSrc = null, popTimer = 0, wakeLock = null;
-  let minutes = 20;
+
+  // ---------- Zustand ----------
+  let W = 0, H = 0, dpr = 1, S = 1, bx = 0, by = 0, hy = 0;
+  let mode = 'idle', minutes = store.get('min', 20), muted = store.get('muted', false), rainOn = store.get('rain', false);
+  let total = 0, endAt = 0, deadline = 0, raf = 0, last = 0, time = 0, lastSecond = -1, audioTick = 0, lastSizzle = 0;
+  let fuel = .55, boost = 0, flick = 1, flameBudget = 0, sparkBudget = 0, smokeBudget = 0;
+  let flames = [], sparks = [], smoke = [], drops = [], logs = [], coals = [], stars = [];
+  let scene = null, front = null, vign = null, mm = null;
+  let eaten = store.get('eaten', 0), perfect = store.get('perfect', 0);
+
+  // ---------- Sprites ----------
+  function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  function glow(r, g, b, soft) {
+    const c = canvas(64, 64), x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, `rgba(${r},${g},${b},1)`);
+    gr.addColorStop(soft ? .45 : .25, `rgba(${r},${g},${b},${soft ? .45 : .6})`);
+    gr.addColorStop(.65, `rgba(${r},${g},${b},.12)`);
+    gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c;
+  }
+  const FIRE = [glow(255, 248, 215), glow(255, 196, 80), glow(255, 118, 28), glow(190, 38, 8)];
+  const GLOW = glow(255, 120, 40, true), GLOWY = glow(255, 180, 80, true), SMOKE = glow(88, 76, 68, true), STEAM = glow(190, 192, 200, true);
+
+  function makeLog(seed) {
+    const R = seeded(seed), w = 256, h = 56;
+    const shape = c => { c.beginPath(); c.moveTo(14, 6); c.lineTo(232, 6); c.ellipse(232, 28, 12, 22, 0, -Math.PI / 2, Math.PI / 2);
+      c.lineTo(14, 50); c.ellipse(14, 28, 10, 22, 0, Math.PI / 2, Math.PI * 1.5); c.closePath(); };
+    const body = canvas(w, h), b = body.getContext('2d');
+    shape(b); let gr = b.createLinearGradient(0, 6, 0, 50);
+    gr.addColorStop(0, '#2b1a0e'); gr.addColorStop(.3, '#71492a'); gr.addColorStop(.6, '#56361a'); gr.addColorStop(1, '#1c1009');
+    b.fillStyle = gr; b.fill();
+    b.save(); shape(b); b.clip(); b.lineCap = 'round';
+    for (let i = 0; i < 42; i++) {
+      const y = 8 + R() * 40, x = R() * 220;
+      b.strokeStyle = R() < .55 ? 'rgba(18,9,4,.6)' : 'rgba(150,110,70,.28)'; b.lineWidth = 1 + R() * 2.2;
+      b.beginPath(); b.moveTo(x, y); b.bezierCurveTo(x + 20, y + (R() - .5) * 4, x + 40, y + (R() - .5) * 4, x + 30 + R() * 70, y + (R() - .5) * 3); b.stroke();
+    }
+    for (let i = 0; i < 3; i++) { const x = 40 + R() * 160, y = 14 + R() * 26; b.fillStyle = 'rgba(25,13,6,.75)'; b.beginPath(); b.ellipse(x, y, 5 + R() * 3, 3 + R() * 2, 0, 0, 7); b.fill(); }
+    b.restore();
+    b.beginPath(); b.ellipse(232, 28, 11, 21, 0, 0, 7); b.fillStyle = '#ad7d4c'; b.fill();
+    for (let r = 4; r < 20; r += 3 + R() * 2) { b.beginPath(); b.ellipse(232, 28, r * .52, r, 0, 0, 7); b.strokeStyle = 'rgba(95,58,28,.55)'; b.lineWidth = 1; b.stroke(); }
+    b.strokeStyle = '#3a2313'; b.lineWidth = 2.5; b.beginPath(); b.ellipse(232, 28, 11, 21, 0, 0, 7); b.stroke();
+
+    const char = canvas(w, h), c = char.getContext('2d');
+    shape(c); gr = c.createLinearGradient(0, 6, 0, 50);
+    gr.addColorStop(0, '#0b0706'); gr.addColorStop(.35, '#2c231e'); gr.addColorStop(1, '#060403');
+    c.fillStyle = gr; c.fill();
+    c.save(); shape(c); c.clip(); c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = 1.5;
+    for (let x = 18; x < 236; x += 9 + R() * 9) { c.beginPath(); c.moveTo(x, 6); c.lineTo(x + (R() - .5) * 6, 50); c.stroke(); }
+    c.restore();
+
+    const ember = canvas(w, h), e = ember.getContext('2d');
+    e.save(); shape(e); e.clip();
+    gr = e.createLinearGradient(0, 20, 0, 52); gr.addColorStop(0, 'rgba(255,80,10,0)'); gr.addColorStop(1, 'rgba(255,90,20,.75)');
+    e.fillStyle = gr; e.fillRect(0, 0, w, h);
+    e.lineCap = 'round'; e.shadowColor = '#ff5a00'; e.shadowBlur = 7;
+    for (let i = 0; i < 30; i++) {
+      let x = 10 + R() * 225, y = 10 + R() * 36; e.beginPath(); e.moveTo(x, y);
+      for (let j = 0; j < 4; j++) { x += (R() - .3) * 16; y += (R() - .5) * 8; e.lineTo(x, y); }
+      e.strokeStyle = R() < .3 ? 'rgba(255,210,120,.95)' : 'rgba(255,110,25,.9)'; e.lineWidth = 1 + R() * 2.4; e.stroke();
+    }
+    e.restore();
+    return { body, char, ember };
+  }
+  const LOGS = [11, 23, 37, 51].map(makeLog);
+
+  // ---------- Szene ----------
+  function layer() { const c = canvas(Math.round(W * dpr), Math.round(H * dpr)), x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); return [c, x]; }
+  function stone(x, cx, cy, rx, ry, R) {
+    const gr = x.createLinearGradient(0, cy - ry, 0, cy + ry);
+    const tint = 60 + R() * 30 | 0;
+    gr.addColorStop(0, `rgb(${tint + 50},${tint + 28},${tint + 10})`); gr.addColorStop(.45, `rgb(${tint - 10},${tint - 18},${tint - 22})`); gr.addColorStop(1, '#0d0b0a');
+    x.fillStyle = gr; x.beginPath(); x.ellipse(cx, cy, rx, ry, (R() - .5) * .3, 0, 7); x.fill();
+    x.fillStyle = 'rgba(255,140,60,.18)'; x.beginPath(); x.ellipse(cx + (bx - cx) * .08, cy - ry * .35, rx * .7, ry * .4, 0, 0, 7); x.fill();
+  }
+  function pine(x, px, base, h, col) {
+    x.fillStyle = col; x.fillRect(px - h * .03, base - h * .25, h * .06, h * .25);
+    for (let i = 0; i < 4; i++) {
+      const t = i / 4, w = h * (.36 - t * .22), y0 = base - h * .15 - t * h * .62;
+      x.beginPath(); x.moveTo(px - w, y0); x.lineTo(px, y0 - h * .38); x.lineTo(px + w, y0); x.closePath(); x.fill();
+    }
+  }
+  function buildScene() {
+    const R = seeded(4242);
+    let x;
+    [scene, x] = layer();
+    let gr = x.createLinearGradient(0, 0, 0, hy);
+    gr.addColorStop(0, '#020309'); gr.addColorStop(.7, '#0a0c18'); gr.addColorStop(1, '#1b130f');
+    x.fillStyle = gr; x.fillRect(0, 0, W, hy + 2);
+    gr = x.createLinearGradient(0, hy, 0, H); gr.addColorStop(0, '#140d09'); gr.addColorStop(1, '#060403');
+    x.fillStyle = gr; x.fillRect(0, hy, W, H - hy);
+    // Mond
+    const mx = W * .8, my = Math.max(60, hy * .25), mr = 15 * S;
+    gr = x.createRadialGradient(mx, my, 0, mx, my, mr * 4); gr.addColorStop(0, 'rgba(220,225,255,.18)'); gr.addColorStop(1, 'rgba(220,225,255,0)');
+    x.fillStyle = gr; x.beginPath(); x.arc(mx, my, mr * 4, 0, 7); x.fill();
+    x.fillStyle = '#ece8d8'; x.beginPath(); x.arc(mx, my, mr, 0, 7); x.fill();
+    x.fillStyle = '#05060f'; x.beginPath(); x.arc(mx + mr * .45, my - mr * .2, mr * .92, 0, 7); x.fill();
+    // Bäume
+    for (let px = -20; px < W + 40; px += (18 + R() * 22) * S) pine(x, px, hy + 4 * S, (40 + R() * 55) * S, '#0b0d16');
+    for (let px = -30; px < W + 60; px += (26 + R() * 30) * S) {
+      if (Math.abs(px - bx) < 150 * S) continue;
+      pine(x, px, hy + (14 + R() * 12) * S, (90 + R() * 90) * S, '#040508');
+    }
+    // Steinring
+    const st = [];
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * Math.PI * 2 + (R() - .5) * .2;
+      st.push({ a, cx: bx + Math.cos(a) * 128 * S, cy: by + 10 * S + Math.sin(a) * 34 * S, rx: (18 + R() * 9) * S, ry: (11 + R() * 5) * S, s: R() * 1e9 | 0 });
+    }
+    st.sort((p, q) => p.cy - q.cy);
+    st.filter(s => Math.sin(s.a) < 0).forEach(s => stone(x, s.cx, s.cy, s.rx, s.ry, seeded(s.s)));
+    let fx; [front, fx] = layer();
+    st.filter(s => Math.sin(s.a) >= 0).forEach(s => stone(fx, s.cx, s.cy, s.rx, s.ry, seeded(s.s)));
+    let vx; [vign, vx] = layer();
+    gr = vx.createRadialGradient(W / 2, H * .55, Math.min(W, H) * .25, W / 2, H * .55, Math.max(W, H) * .8);
+    gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.8)');
+    vx.fillStyle = gr; vx.fillRect(0, 0, W, H);
+
+    coals = [];
+    for (let i = 0; i < 46; i++) {
+      const a = R() * 6.283, rr = Math.sqrt(R());
+      coals.push({ x: bx + Math.cos(a) * 96 * S * rr, y: by + 4 * S + Math.sin(a) * 20 * S * rr, r: (4 + R() * 7) * S, ph: R() * 7, sp: .6 + R() * 1.6 });
+    }
+    coals.sort((p, q) => p.y - q.y);
+    stars = [];
+    for (let i = 0; i < 110; i++) stars.push({ x: R() * W, y: R() * hy * .92, r: .5 + R() * 1.3, b: .3 + R() * .7, ph: R() * 7, sp: .5 + R() * 2.5 });
+    drops = [];
+    const n = reduced.matches ? 50 : 150;
+    for (let i = 0; i < n; i++) drops.push({ x: R() * (W + 80), y: R() * H, v: H * (.9 + R() * .6), l: (10 + R() * 16) * S });
+  }
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     W = window.innerWidth; H = window.innerHeight;
-    cv.width = W * dpr; cv.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    S = Math.min(W / 420, H / 760);
+    bx = W / 2; by = H * .6; hy = Math.max(H * .28, by - 150 * S);
+    buildScene();
   }
-  window.addEventListener('resize', () => { resize(); if (!running) draw(); }); resize();
 
-  const options = [...document.querySelectorAll('.tbtn')];
-  function selectMinutes(value) {
-    minutes = value;
-    options.forEach(option => {
-      const selected = +option.dataset.min === minutes;
-      option.classList.toggle('sel', selected);
-      option.setAttribute('aria-pressed', String(selected));
+  // ---------- Feuer-Logik ----------
+  function timerK() {
+    if (mode === 'finished') return 0;
+    if (mode !== 'running') return 1;
+    return clamp((endAt - Date.now()) / Math.min(total * 1000, 60000), 0, 1);
+  }
+  function fireLevel() { return timerK() * clamp(.3 + .6 * fuel + .4 * boost - (rainOn ? .12 : 0), .12, 1.6); }
+
+  function resetFire() {
+    logs = [
+      { dx: 0, dy: -20, ang: .04, len: 160, v: 3, flip: false, burn: .55, base: true, drop: 1, ph: 1, sp: 1.1 },
+      { dx: -14, dy: -6, ang: -.3, len: 190, v: 0, flip: false, burn: .4, base: true, drop: 1, ph: 2, sp: .8 },
+      { dx: 14, dy: -6, ang: -.3, len: 190, v: 1, flip: true, burn: .45, base: true, drop: 1, ph: 3, sp: 1.3 }
+    ];
+    fuel = .55; boost = 0; flames = []; sparks = []; smoke = []; mm = null; updateMm();
+  }
+
+  function spawnFlame(x, y, scale, f) {
+    const fl = Math.min(1.4, f);
+    flames.push({ x, y, vx: gauss() * 14 * S, vy: -(80 + rnd() * 110) * S * (.7 + .4 * fl) * (1 + .6 * boost),
+      r: (11 + rnd() * 15) * S * scale * (.55 + .5 * fl), life: 0, max: (.55 + rnd() * .65) * (.7 + .45 * fl), seed: rnd() * 10 });
+  }
+  function burstSparks(x, y, n, power) {
+    if (reduced.matches) n = Math.ceil(n / 3);
+    for (let i = 0; i < n; i++) sparks.push({ x: x + gauss() * 20 * S, y, vx: gauss() * 90 * S * power, vy: -(120 + rnd() * 300) * S * power,
+      life: 0, max: .8 + rnd() * 1.8, seed: rnd() * 10 });
+  }
+  function puff(x, y, n, steam) {
+    for (let i = 0; i < n; i++) smoke.push({ x: x + gauss() * 20 * S, y, vx: gauss() * 12 * S, vy: -(25 + rnd() * 30) * S,
+      r0: (14 + rnd() * 10) * S, r1: (60 + rnd() * 50) * S, life: 0, max: 2.5 + rnd() * 2.5, steam });
+  }
+  function logPos(l) {
+    const d = l.drop < 1 ? bounce(l.drop) : 1;
+    return { x: bx + l.dx * S, y: by + l.dy * S - (1 - d) * (by + 120), d };
+  }
+  function bounce(t) {
+    const n = 7.5625, d = 2.75;
+    if (t < 1 / d) return n * t * t;
+    if (t < 2 / d) return n * (t -= 1.5 / d) * t + .75;
+    if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + .9375;
+    return n * (t -= 2.625 / d) * t + .984375;
+  }
+  function land(l) {
+    fuel = Math.min(1.7, fuel + .4); boost = Math.min(1.4, boost + .35);
+    const p = logPos(l);
+    burstSparks(p.x, p.y - 10 * S, 45, 1.2); puff(p.x, p.y - 20 * S, 5, false);
+    sfx(() => thud()); vibrate(25);
+  }
+
+  function update(dt) {
+    fuel = Math.max(.3, fuel - dt * (.0035 + (rainOn ? .002 : 0)));
+    boost = Math.max(0, boost - dt * .45);
+    const f = fireLevel(), fl = Math.min(1.4, f);
+    flick = .86 + .07 * Math.sin(time * 7.3) + .05 * Math.sin(time * 13.7 + 1.3) + .04 * Math.sin(time * 23.1 + 2.1) + boost * .08;
+
+    for (const l of logs) {
+      if (l.drop < 1) { l.drop = Math.min(1, l.drop + dt * 1.4); if (l.drop >= 1) land(l); }
+      else if (mode !== 'finished') l.burn = l.base ? Math.min(1, l.burn + dt * .002) : l.burn + dt * .009 * (.5 + .5 * fl);
+    }
+    logs = logs.filter(l => l.base || l.burn < 2.1);
+
+    if (f > .02) {
+      const cap = reduced.matches ? 120 : 340;
+      flameBudget += dt * (reduced.matches ? 55 : 150) * (.3 + .7 * fl);
+      while (flameBudget >= 1 && flames.length < cap) {
+        flameBudget--;
+        spawnFlame(bx + gauss() * 42 * S * (.6 + .4 * Math.min(1.3, f)), by - 6 * S - rnd() * 14 * S, 1, f);
+        if (rnd() < .35) {
+          const l = logs[(rnd() * logs.length) | 0];
+          if (l && l.drop >= 1 && l.burn > .15 && l.burn < 1.8) {
+            const p = logPos(l), u = (rnd() - .5) * .75 * l.len * S, dir = l.flip ? -1 : 1;
+            spawnFlame(p.x + Math.cos(l.ang) * u * dir, p.y + Math.sin(l.ang) * u - l.len * S * .09, .55, f);
+          }
+        }
+      }
+      if (flameBudget > 1) flameBudget = 1;
+      sparkBudget += dt * (2 + 5 * fl) * (reduced.matches ? .4 : 1);
+      while (sparkBudget >= 1) { sparkBudget--; burstSparks(bx + gauss() * 30 * S, by - 40 * S * fl, 1, .7); }
+      smokeBudget += dt * (1.5 + 2.5 * fl);
+      while (smokeBudget >= 1) { smokeBudget--; puff(bx + gauss() * 25 * S, by - (110 + rnd() * 70) * S * fl, 1, false); }
+    }
+    for (const p of flames) {
+      p.life += dt; p.vy -= 95 * S * dt;
+      p.vx += (bx - p.x) * .9 * dt;
+      p.x += (p.vx + Math.sin(p.y * .035 / S + time * 5 + p.seed) * 30 * S) * dt; p.y += p.vy * dt;
+    }
+    flames = flames.filter(p => p.life < p.max);
+    for (const p of sparks) {
+      p.life += dt; p.vx += Math.sin(time * 9 + p.seed * 7) * 140 * S * dt; p.vx *= .985; p.vy += 55 * S * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+    sparks = sparks.filter(p => p.life < p.max && p.y > -20);
+    if (sparks.length > 260) sparks.splice(0, sparks.length - 260);
+    for (const p of smoke) { p.life += dt; p.vx += Math.sin(time * .7 + p.r0) * 6 * S * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    smoke = smoke.filter(p => p.life < p.max);
+
+    if (rainOn) {
+      for (const d of drops) {
+        d.y += d.v * dt; d.x -= d.v * .15 * dt;
+        const hitFire = Math.abs(d.x - bx) < 85 * S && d.y > by - 25 * S && d.y < by + 5 * S;
+        if (hitFire || d.y > H) {
+          if (hitFire && f > .1 && rnd() < .3) {
+            if (smoke.length < 60) puff(d.x, by - 20 * S, 1, true);
+            if (time - lastSizzle > .35) { lastSizzle = time; sfx(() => sizzle(.035 + rnd() * .04)); }
+          }
+          d.y = -rnd() * 60; d.x = rnd() * (W + 80);
+        }
+      }
+    }
+
+    if (mm) {
+      const dist = (by - mm.y) / S;
+      mm.heat = clamp((330 - dist) / 220, 0, 1.25) * Math.min(1.2, f);
+      mm.toast += mm.heat * mm.heat * .15 * dt * (mm.burning ? 7 : 1);
+      if (!mm.burning && mm.heat > .9 && mm.toast > 1.1 && rnd() < (mm.heat - .85) * .9 * dt) {
+        mm.burning = true; mm.burnt = true;
+        message('Oh nein, er brennt! 💨 Anfachen pustet ihn aus.');
+        sfx(() => whoosh(.5, .25));
+      }
+      if (mm.burning && rnd() < dt * 30) spawnFlame(bx + 16 * S + gauss() * 8 * S, mm.y - 6 * S, .45, 1);
+    }
+  }
+
+  // ---------- Zeichnen ----------
+  function glowAt(img, x, y, w, h, a) { if (a <= .003) return; ctx.globalAlpha = Math.min(1, a); ctx.drawImage(img, x - w / 2, y - h / 2, w, h); }
+  function drawLog(l, f) {
+    const p = logPos(l);
+    const sh = l.burn > 1.2 ? 1 - (l.burn - 1.2) * .25 : 1;
+    const len = l.len * S * sh, h = len * .22;
+    const ch = Math.min(1, l.burn), fade = l.burn > 1.6 ? Math.max(0, 1 - (l.burn - 1.6) / .5) : 1;
+    const spr = LOGS[l.v];
+    ctx.save(); ctx.translate(p.x, p.y); if (l.flip) ctx.scale(-1, 1); ctx.rotate(l.ang + (1 - p.d) * 1.4);
+    ctx.globalAlpha = fade; ctx.drawImage(spr.body, -len / 2, -h / 2, len, h);
+    if (ch > 0) { ctx.globalAlpha = fade * ch; ctx.drawImage(spr.char, -len / 2, -h / 2, len, h); }
+    const ea = .8 * fade * Math.min(1, ch * 1.4) * (.45 + .55 * (.5 + .5 * Math.sin(time * l.sp + l.ph))) * Math.min(1, f * 1.2);
+    if (ea > .01 && p.d >= 1) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ea; ctx.drawImage(spr.ember, -len / 2, -h / 2, len, h); }
+    ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+  const MM_STOPS = [[0, [250, 246, 238]], [.8, [238, 200, 125]], [1.4, [200, 125, 52]], [2, [112, 62, 26]], [2.6, [30, 22, 18]]];
+  function mmColor(t) {
+    for (let i = 1; i < MM_STOPS.length; i++) {
+      const [t1, c1] = MM_STOPS[i], [t0, c0] = MM_STOPS[i - 1];
+      if (t <= t1) { const k = (t - t0) / (t1 - t0); return c0.map((v, j) => Math.round(v + (c1[j] - v) * k)); }
+    }
+    return MM_STOPS[MM_STOPS.length - 1][1];
+  }
+  function drawMarshmallow() {
+    const x = bx + 16 * S, y = mm.y, w = 26 * S, h = 30 * S;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#4a3020'; ctx.lineWidth = 6 * S;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(W + 30, y + 150 * S); ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,150,100,.35)'; ctx.lineWidth = 2 * S;
+    ctx.beginPath(); ctx.moveTo(x, y - 1.5 * S); ctx.lineTo(W + 30, y + 148 * S); ctx.stroke();
+    const [r, g, b] = mmColor(mm.toast);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, 8 * S) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill();
+    const gr = ctx.createLinearGradient(0, y - h / 2, 0, y + h / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,.25)'); gr.addColorStop(1, 'rgba(0,0,0,.35)');
+    ctx.fillStyle = gr; ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    glowAt(GLOW, x, y + h * .3, w * 2.2, h * 1.6, mm.heat * .35 * flick);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  }
+
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    if (mode === 'finished') { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height); return; }
+    ctx.drawImage(scene, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const f = fireLevel(), fl = Math.min(1.3, f);
+
+    ctx.fillStyle = '#fff';
+    const sa = rainOn ? .2 : 1;
+    for (const s of stars) { ctx.globalAlpha = sa * s.b * (.55 + .45 * Math.sin(time * s.sp + s.ph)); ctx.fillRect(s.x, s.y, s.r, s.r); }
+    ctx.globalAlpha = 1;
+
+    // Feuerschein auf Umgebung
+    ctx.globalCompositeOperation = 'lighter';
+    glowAt(GLOW, bx, by - 30 * S, 1000 * S * (.55 + .45 * fl), 640 * S * (.55 + .45 * fl), .3 * f * flick);
+    glowAt(GLOW, bx, by + 6 * S, 380 * S * (.6 + .4 * fl), 90 * S, .55 * f * flick);
+    ctx.globalCompositeOperation = 'source-over';
+
+    // Glutbett
+    for (const c of coals) { ctx.globalAlpha = 1; ctx.fillStyle = '#1a0c07'; ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r, c.r * .6, 0, 0, 7); ctx.fill(); }
+    ctx.globalCompositeOperation = 'lighter';
+    const ck = Math.max(f, mode === 'running' ? 0 : .3);
+    for (const c of coals) glowAt(FIRE[2], c.x, c.y, c.r * 3.2, c.r * 2.2, ck * (.35 + .65 * (.5 + .5 * Math.sin(time * c.sp + c.ph))));
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+
+    for (const l of logs) drawLog(l, f);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(front, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Rauch & Dampf
+    for (const p of smoke) {
+      const t = p.life / p.max, r = p.r0 + (p.r1 - p.r0) * t;
+      glowAt(p.steam ? STEAM : SMOKE, p.x, p.y, r * 2, r * 2, Math.sin(Math.PI * t) * (p.steam ? .12 : .2));
+    }
+    ctx.globalAlpha = 1;
+
+    // Flammen
+    ctx.globalCompositeOperation = 'lighter';
+    glowAt(GLOWY, bx, by - 70 * S * fl, 260 * S * (.5 + .5 * fl), 420 * S * (.5 + .5 * fl), .2 * f * flick);
+    for (const p of flames) {
+      const t = p.life / p.max;
+      const spr = t < .07 ? FIRE[0] : t < .3 ? FIRE[1] : t < .62 ? FIRE[2] : FIRE[3];
+      const size = p.r * (t < .15 ? .6 + t / .15 * .4 : 1 - (t - .15) * .9);
+      const w = size * 1.8, h = size * 3.3;
+      ctx.globalAlpha = Math.pow(1 - t, 1.2) * .56 * Math.min(1, timerK() * 1.5 + .05);
+      ctx.drawImage(spr, p.x - w / 2, p.y - h * .6, w, h);
+    }
+    // Funken
+    ctx.lineCap = 'round'; ctx.lineWidth = 1.7 * S;
+    for (const p of sparks) {
+      const t = p.life / p.max, a = (1 - t) * (.6 + .4 * Math.sin(p.life * 30 + p.seed * 9));
+      if (a <= 0) continue;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = t < .4 ? '#ffe3a0' : '#ff8a30';
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * .035, p.y - p.vy * .035); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+
+    if (mm) drawMarshmallow();
+
+    if (rainOn) {
+      ctx.strokeStyle = 'rgba(175,195,230,.32)'; ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const d of drops) { ctx.moveTo(d.x, d.y); ctx.lineTo(d.x + d.l * .15, d.y - d.l); }
+      ctx.stroke();
+    }
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(vign, 0, 0);
+    if (mode === 'running') {
+      const o = (.75 * (1 - timerK())).toFixed(2);
+      if (dim.style.opacity !== o) dim.style.opacity = o;
+    }
+  }
+
+  function loop(now) {
+    const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now; time += dt;
+    if (mode === 'running') {
+      const left = endAt - Date.now();
+      if (left <= 0) { finish(true); return; }
+      const seconds = Math.ceil(left / 1000);
+      if (seconds !== lastSecond) {
+        lastSecond = seconds;
+        state.textContent = 'Noch ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+      }
+    }
+    update(dt);
+    audioTick += dt; if (audioTick > .3) { audioTick = 0; levelAudio(); }
+    draw();
+    raf = requestAnimationFrame(loop);
+  }
+  function startLoop() { cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(loop); }
+
+  // ---------- Audio ----------
+  let ac = null, out = null, amb = null, ambNodes = [], popT = 0, rainNodes = null, noiseBuf = null, brownBuf = null, crackBufs = [], audioFailed = false;
+  async function ensureAudio() {
+    if (!ac) {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) throw new Error('no audio');
+      ac = new C(); out = ac.createGain(); out.gain.value = muted ? 0 : 1; out.connect(ac.destination);
+      const sr = ac.sampleRate;
+      noiseBuf = ac.createBuffer(1, sr * 2, sr); const n = noiseBuf.getChannelData(0);
+      for (let i = 0; i < n.length; i++) n[i] = rnd() * 2 - 1;
+      brownBuf = ac.createBuffer(1, sr * 3, sr); const b = brownBuf.getChannelData(0); let v = 0;
+      for (let i = 0; i < b.length; i++) { v = (v + .02 * (rnd() * 2 - 1)) / 1.02; b[i] = v * 3.5; }
+      for (let k = 0; k < 10; k++) {
+        const len = Math.floor(sr * (.003 + rnd() * .03)), buf = ac.createBuffer(1, len, sr), d = buf.getChannelData(0), tau = len * (.12 + rnd() * .2);
+        for (let i = 0; i < len; i++) d[i] = (rnd() * 2 - 1) * Math.exp(-i / tau);
+        crackBufs.push(buf);
+      }
+    }
+    if (ac.state !== 'running') await ac.resume();
+    if (ac.state !== 'running') throw new Error('Audio unavailable');
+    return ac;
+  }
+  function sfx(fn) {
+    if (muted) return;
+    ensureAudio().then(() => { if (!muted) fn(); }).catch(() => {
+      if (!audioFailed) { audioFailed = true; message('Ton ist hier nicht verfügbar. Das Feuer läuft ohne Ton.'); }
     });
   }
-  options.forEach(option => option.onclick = () => selectMinutes(+option.dataset.min));
-  selectMinutes(minutes);
+  function src(buf, loop) { const s = ac.createBufferSource(); s.buffer = buf; s.loop = !!loop; return s; }
+  function crack(when, vol, dest) {
+    const s = src(crackBufs[(rnd() * crackBufs.length) | 0]); s.playbackRate.value = .6 + rnd() * 1.1;
+    const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 400 + rnd() * 1800;
+    const g = ac.createGain(); g.gain.value = (.12 + rnd() * .35) * vol;
+    s.connect(f).connect(g).connect(dest || out); s.start(when);
+  }
+  function crackles(n, span, vol, dest) { const t = ac.currentTime; for (let i = 0; i < n; i++) crack(t + rnd() * span, vol, dest); }
+  function thud() {
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + .25);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.5, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .4);
+    o.connect(g).connect(out); o.start(t); o.stop(t + .45);
+    const n = src(noiseBuf), lp = ac.createBiquadFilter(), ng = ac.createGain();
+    lp.type = 'lowpass'; lp.frequency.value = 700;
+    ng.gain.setValueAtTime(.3, t); ng.gain.exponentialRampToValueAtTime(.0001, t + .25);
+    n.connect(lp).connect(ng).connect(out); n.start(t, rnd() * 1.5, .3);
+    crackles(16, 2, 1);
+  }
+  function whoosh(dur, vol) {
+    const t = ac.currentTime, n = src(noiseBuf), bp = ac.createBiquadFilter(), g = ac.createGain();
+    bp.type = 'bandpass'; bp.Q.value = .7;
+    bp.frequency.setValueAtTime(220, t); bp.frequency.exponentialRampToValueAtTime(900, t + dur * .4); bp.frequency.exponentialRampToValueAtTime(300, t + dur);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * .25); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    n.connect(bp).connect(g).connect(out); n.start(t, rnd() * .9, dur + .05);
+  }
+  function sizzle(vol) {
+    const t = ac.currentTime, d = .3 + rnd() * .4, n = src(noiseBuf), hp = ac.createBiquadFilter(), g = ac.createGain();
+    hp.type = 'highpass'; hp.frequency.value = 3200 + rnd() * 2000;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .04); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+    n.connect(hp).connect(g).connect(out); n.start(t, rnd(), d + .05);
+  }
+  function startAmbient() {
+    if (muted || mode !== 'running' || amb) return;
+    sfx(() => {
+      if (muted || mode !== 'running' || amb) return;
+      amb = ac.createGain(); amb.gain.value = 0; amb.connect(out);
+      const roar = src(brownBuf, true), lp = ac.createBiquadFilter(), rg = ac.createGain();
+      lp.type = 'lowpass'; lp.frequency.value = 320; rg.gain.value = .55;
+      roar.connect(lp).connect(rg).connect(amb);
+      const hiss = src(noiseBuf, true), bp = ac.createBiquadFilter(), hg = ac.createGain();
+      bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = .5; hg.gain.value = .03;
+      hiss.connect(bp).connect(hg).connect(amb);
+      roar.start(); hiss.start(); ambNodes = [roar, hiss];
+      levelAudio(); schedulePop();
+    });
+  }
+  function schedulePop() {
+    clearTimeout(popT);
+    if (!amb) return;
+    const f = fireLevel();
+    crack(ac.currentTime, Math.min(1.2, .3 + f * .7), amb);
+    if (rnd() < .12 * f) crackles(3 + (rnd() * 4 | 0), .35, .8, amb);
+    popT = setTimeout(schedulePop, (90 + rnd() * 650) / (.45 + Math.min(1.4, f)));
+  }
+  function stopAmbient() {
+    clearTimeout(popT);
+    ambNodes.forEach(n => { try { n.stop(); } catch {} }); ambNodes = [];
+    if (amb) amb.disconnect(); amb = null;
+  }
+  function levelAudio() { if (amb && ac) amb.gain.setTargetAtTime(Math.min(1, fireLevel() * .85), ac.currentTime, .4); }
+  function startRain() {
+    if (!rainOn || muted || rainNodes) return;
+    sfx(() => {
+      if (!rainOn || muted || rainNodes) return;
+      const g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(.2, ac.currentTime, .8); g.connect(out);
+      const n = src(noiseBuf, true), hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 900; lp.type = 'lowpass'; lp.frequency.value = 5500;
+      n.connect(hp).connect(lp).connect(g);
+      const n2 = src(brownBuf, true), g2 = ac.createGain(); g2.gain.value = .3; n2.connect(g2).connect(g);
+      n.start(); n2.start(); rainNodes = { g, srcs: [n, n2] };
+    });
+  }
+  function stopRain() {
+    if (!rainNodes) return;
+    const r = rainNodes; rainNodes = null;
+    r.g.gain.setTargetAtTime(0, ac.currentTime, .3);
+    setTimeout(() => { r.srcs.forEach(s => { try { s.stop(); } catch {} }); r.g.disconnect(); }, 1500);
+  }
+  function vibrate(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
 
-  async function ensureAudio() {
-    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state !== 'running') await audio.resume();
-    if (audio.state !== 'running') throw new Error('Audio unavailable');
-    return audio;
+  // ---------- Aktionen ----------
+  const woodBtn = $('woodBtn'), fanBtn = $('fanBtn'), pokeBtn = $('pokeBtn'), mmBtn = $('mmBtn'), rainBtn = $('rainBtn');
+  const actBtns = [woodBtn, fanBtn, pokeBtn, mmBtn];
+  function addLog() {
+    if (mode === 'finished') return;
+    const fresh = logs.filter(l => !l.base && l.burn < 1.4).length;
+    if (fresh >= 5) { message('Genug Holz drauf – lass es erst etwas herunterbrennen.'); return; }
+    message('');
+    const flip = rnd() < .5;
+    logs.push({ dx: gauss() * 28, dy: -12 - rnd() * 16, ang: (rnd() < .5 ? -1 : 1) * (.08 + rnd() * .4), len: 150 + rnd() * 40,
+      v: (rnd() * LOGS.length) | 0, flip, burn: 0, base: false, drop: 0, ph: rnd() * 7, sp: .6 + rnd() });
+    sfx(() => whoosh(.35, .08));
   }
-  async function startCrackle() {
-    const request = ++audioRequest;
-    let ac;
-    try { ac = await ensureAudio(); }
-    catch { if (request === audioRequest) message('Ton ist hier nicht verfügbar. Das Feuer läuft ohne Ton.'); return; }
-    if (request !== audioRequest || !running || muted || noiseSrc) return;
-    const master = ac.createGain();
-    master.gain.value = intensity();
-    master.connect(ac.destination);
-    audioGain = master;
-    // durchgehendes leises Rauschen
-    const len = ac.sampleRate * 2;
-    const buf = ac.createBuffer(1, len, ac.sampleRate);
-    const ch = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * 0.35;
-    noiseSrc = ac.createBufferSource(); noiseSrc.buffer = buf; noiseSrc.loop = true;
-    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.6;
-    const g = ac.createGain(); g.gain.value = 0.05;
-    noiseSrc.connect(bp).connect(g).connect(master);
-    noiseSrc.start();
-    // zufällige Knacks
-    const pop = () => {
-      if (!running || muted || request !== audioRequest) return;
-      const t = ac.currentTime;
-      const o = ac.createOscillator(), og = ac.createGain();
-      o.type = 'square'; o.frequency.value = 2000 + Math.random() * 3000;
-      og.gain.setValueAtTime(0.0001, t);
-      og.gain.exponentialRampToValueAtTime(0.025 + Math.random() * 0.035, t + 0.005);
-      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.03 + Math.random() * 0.04);
-      o.connect(og).connect(master); o.start(t); o.stop(t + 0.09);
-      popTimer = setTimeout(pop, 120 + Math.random() * 900);
-    };
-    pop();
+  function fan() {
+    if (mode === 'finished') return;
+    if (mm && mm.burning) { mm.burning = false; message('Ausgepustet! Jetzt schnell essen – oder weiterrösten.'); sfx(() => whoosh(.5, .3)); return; }
+    boost = Math.min(1.4, boost + .6);
+    burstSparks(bx, by - 30 * S, 32, 1.3);
+    sfx(() => { whoosh(.9, .4); crackles(8, 1, .8); });
   }
-  function stopAudio() {
-    audioRequest++;
-    clearTimeout(popTimer);
-    try { if (noiseSrc) noiseSrc.stop(); } catch (e) {}
-    noiseSrc = null;
-    audioGain?.disconnect(); audioGain = null;
+  function poke(x, y) {
+    if (mode === 'finished') return;
+    const px = clamp(x, bx - 110 * S, bx + 110 * S), py = clamp(y, by - 60 * S, by + 10 * S);
+    burstSparks(px, py, 28, 1); boost = Math.min(1.4, boost + .18);
+    sfx(() => crackles(10, .6, 1.1)); vibrate(12);
   }
+  function updateMm() {
+    mmBtn.textContent = mm ? 'Essen 😋' : '🍡 Marshmallow';
+    hint.textContent = mm ? 'Ziehe den Marshmallow hoch oder runter – näher heisst heisser' : 'Tippe ins Feuer zum Stochern · Wische hoch zum Anfachen';
+  }
+  function toggleMm() {
+    if (mode === 'finished') return;
+    if (!mm) { mm = { y: by - 220 * S, toast: 0, heat: 0, burning: false, burnt: false }; message(''); updateMm(); return; }
+    const t = mm.toast; let text, top = false;
+    if (mm.burnt && t > 1.6) text = 'Abgefackelt 🔥🖤 – knusprig ist anders.';
+    else if (t < .3) text = 'Noch roh – höchstens lauwarm.';
+    else if (t < .8) text = 'Leicht angeröstet. Geht noch mehr!';
+    else if (t < 1.45) { text = 'Perfekt goldbraun! 🏆'; top = true; }
+    else if (t < 2.05) text = 'Kräftig gebräunt und knusprig.';
+    else text = 'Verkohlt 🖤';
+    eaten++; if (top) perfect++;
+    store.set('eaten', eaten); store.set('perfect', perfect);
+    message(text + ` (${perfect} von ${eaten} perfekt)`);
+    if (top) { burstSparks(bx + 16 * S, mm.y, 20, .7); vibrate([20, 40, 20]); }
+    mm = null; updateMm();
+  }
+  function setRain(on) {
+    rainOn = on; store.set('rain', on);
+    rainBtn.setAttribute('aria-pressed', String(on));
+    if (on) startRain(); else stopRain();
+  }
+  woodBtn.onclick = addLog; fanBtn.onclick = fan; mmBtn.onclick = toggleMm;
+  pokeBtn.onclick = () => poke(bx + gauss() * 60 * S, by - 10 * S);
+  rainBtn.onclick = () => setRain(!rainOn);
+  rainBtn.setAttribute('aria-pressed', String(rainOn));
+
+  let ptr = null;
+  const mmMove = y => { if (mm) mm.y = clamp(y, by - 330 * S, by - 70 * S); };
+  cv.addEventListener('pointerdown', e => {
+    if (mode === 'finished') return;
+    ptr = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+    try { cv.setPointerCapture(e.pointerId); } catch {}
+    mmMove(e.clientY);
+  });
+  cv.addEventListener('pointermove', e => { if (ptr && ptr.id === e.pointerId) mmMove(e.clientY); });
+  cv.addEventListener('pointerup', e => {
+    if (!ptr || ptr.id !== e.pointerId) return;
+    const p = ptr; ptr = null;
+    if (mm) return;
+    const dy = p.y - e.clientY, moved = Math.hypot(e.clientX - p.x, dy);
+    if (dy > 60 && performance.now() - p.t < 700) fan();
+    else if (moved < 20) poke(e.clientX, e.clientY);
+  });
+  cv.addEventListener('pointercancel', () => { ptr = null; });
+
+  // ---------- Timer, Wake Lock ----------
+  const options = [...document.querySelectorAll('.tbtn')];
+  function selectMinutes(value) {
+    minutes = value; store.set('min', value);
+    options.forEach(o => { const s = +o.dataset.min === minutes; o.classList.toggle('sel', s); o.setAttribute('aria-pressed', String(s)); });
+  }
+  options.forEach(o => o.onclick = () => selectMinutes(+o.dataset.min));
+  selectMinutes([10, 20, 30, 60].includes(minutes) ? minutes : 20);
+
+  let wakeLock = null, wakePending = false;
   async function holdWake() {
-    if (document.hidden || !running || wakeLock || wakePending) return;
-    const wakeNote = document.getElementById('wakeNote');
+    if (document.hidden || mode !== 'running' || wakeLock || wakePending) return;
     if (!navigator.wakeLock) { wakeNote.hidden = false; return; }
     wakePending = true;
     try {
       wakeLock = await navigator.wakeLock.request('screen');
       const lock = wakeLock;
       lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
-      if (!running) await lock.release();
+      if (mode !== 'running') await lock.release();
       wakeNote.hidden = true;
-    } catch { if (running) wakeNote.hidden = false; }
+    } catch { if (mode === 'running') wakeNote.hidden = false; }
     finally { wakePending = false; }
   }
-  function intensity() {
-    if (!running) return finished ? 0 : 0.28;
-    return Math.max(0, Math.min(1, (endAt - Date.now()) / Math.min(total * 1000, 60000)));
-  }
 
-  function spawn() {
-    const k = intensity();
-    const baseX = W / 2, baseY = H * 0.68;
-    const n = Math.round(3 * k) + 1;
-    for (let i = 0; i < n; i++) {
-      particles.push({
-        x: baseX + (Math.random() - 0.5) * 70,
-        y: baseY - Math.random() * 10,
-        vx: (Math.random() - 0.5) * 30,
-        vy: -(60 + Math.random() * 160) * (0.4 + 0.6 * k),
-        r: 2 + Math.random() * 4 * k,
-        life: 0, max: 0.8 + Math.random() * 1.2,
-        hue: 15 + Math.random() * 35
-      });
-    }
-  }
-
-  function draw() {
-    const k = intensity();
-    ctx.clearRect(0, 0, W, H);
-    if (finished) { dim.style.opacity = "1"; return; }
-    // Hintergrund
-    const g = ctx.createRadialGradient(W / 2, H * 0.70, 20, W / 2, H * 0.70, Math.max(W, H) * 0.7);
-    g.addColorStop(0, 'rgba(120,40,10,' + (0.55 * k + 0.05) + ')');
-    g.addColorStop(1, 'rgba(12,7,5,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // Glut
-    const gg = ctx.createRadialGradient(W / 2, H * 0.68, 4, W / 2, H * 0.68, 90 * k + 10);
-    gg.addColorStop(0, 'rgba(251,191,36,' + (0.9 * k) + ')');
-    gg.addColorStop(0.5, 'rgba(249,115,22,' + (0.6 * k) + ')');
-    gg.addColorStop(1, 'rgba(185,28,28,0)');
-    ctx.fillStyle = gg;
-    ctx.beginPath(); ctx.arc(W / 2, H * 0.68, 90 * k + 10, 0, 6.29); ctx.fill();
-    // Holzscheite
-    ctx.fillStyle = '#5b3a1e';
-    ctx.save(); ctx.translate(W / 2, H * 0.70); ctx.rotate(-0.25); ctx.fillRect(-70, -10, 140, 18); ctx.restore();
-    ctx.save(); ctx.translate(W / 2, H * 0.70); ctx.rotate(0.25); ctx.fillRect(-70, -10, 140, 18); ctx.restore();
-    // Partikel
-    for (const p of particles) {
-      const a = Math.max(0, 1 - p.life / p.max) * k;
-      ctx.fillStyle = 'hsla(' + p.hue + ',100%,' + (50 + 20 * a) + '%,' + a + ')';
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.5 + a), 0, 6.29); ctx.fill();
-    }
-    // Bildschirm dimmt mit der Glut
-    dim.style.opacity = String(0.75 * (1 - k));
-  }
-
-  function loop(now) {
-    if (!running) return;
-    const left = endAt - Date.now();
-    if (left <= 0) { finish(true); return; }
-    const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
-    last = now;
-    spawnBudget += dt * (reduced.matches ? 12 : 53);
-    if (spawnBudget >= 1) { spawn(); spawnBudget %= 1; }
-    particles = particles.filter(p => p.life < p.max && p.y > -20);
-    for (const p of particles) { p.life += dt; p.x += (p.vx + Math.sin((p.life + p.r) * 6) * 30) * dt; p.y += p.vy * dt; }
-    const seconds = Math.ceil(left / 1000);
-    if (seconds !== lastSecond) {
-      lastSecond = seconds;
-      state.textContent = 'Noch ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-      if (audioGain) audioGain.gain.setTargetAtTime(intensity(),audio.currentTime,.5);
-    }
-    draw();
-    raf = requestAnimationFrame(loop);
-  }
   function start() {
-    if (running) { finish(false); return; }
-    finished = false; running = true; message('');
-    document.getElementById('wakeNote').hidden = true;
-    total = minutes * 60; endAt = Date.now() + total * 1000;
-    last = performance.now(); lastSecond = -1;
-    options.forEach(option => { option.disabled = true; });
+    if (mode === 'running') { finish(false); return; }
+    if (mode === 'finished') resetFire();
+    mode = 'running'; message(''); wakeNote.hidden = true;
+    dim.style.transition = 'none'; dim.style.opacity = '0'; void dim.offsetWidth; dim.style.transition = '';
+    total = minutes * 60; endAt = Date.now() + total * 1000; lastSecond = -1;
+    fuel = Math.max(fuel, 1); boost = Math.max(boost, .7);
+    burstSparks(bx, by - 20 * S, 40, 1.2);
+    options.forEach(o => { o.disabled = true; }); actBtns.forEach(b => { b.disabled = false; });
     startBtn.textContent = 'Feuer beenden';
-    if (!muted) startCrackle();
+    sfx(() => { whoosh(1.3, .35); crackles(10, 1.5, 1); });
+    startAmbient(); startRain();
     holdWake();
-    deadline = setTimeout(() => finish(true), total * 1000);
-    raf = requestAnimationFrame(loop);
+    clearTimeout(deadline); deadline = setTimeout(() => finish(true), total * 1000);
+    startLoop();
   }
   function finish(expired) {
-    if (!running) return;
-    running = false; finished = true; particles = [];
+    if (mode !== 'running') return;
+    mode = 'finished';
     clearTimeout(deadline); cancelAnimationFrame(raf);
-    stopAudio();
-    document.getElementById('wakeNote').hidden = true;
+    stopAmbient(); stopRain();
+    flames = []; sparks = []; smoke = []; mm = null; updateMm();
+    wakeNote.hidden = true;
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
-    options.forEach(option => { option.disabled = false; });
+    options.forEach(o => { o.disabled = false; }); actBtns.forEach(b => { b.disabled = true; });
     state.textContent = expired ? 'Gute Nacht! Die Glut ist erloschen.' : 'Feuer beendet.';
     startBtn.textContent = 'Feuer starten';
+    dim.style.opacity = expired ? '1' : '0';
     draw();
   }
   startBtn.addEventListener('click', start);
-  const mute = document.getElementById('mute');
-  mute.onclick = () => {
-    muted = !muted;
+
+  const mute = $('mute');
+  function applyMute() {
     mute.setAttribute('aria-pressed', String(muted));
     mute.textContent = muted ? 'Ton an' : 'Ton aus';
-    if (muted) stopAudio();
-    else if (running) startCrackle();
+    if (out) out.gain.setTargetAtTime(muted ? 0 : 1, ac.currentTime, .05);
+  }
+  mute.onclick = () => {
+    muted = !muted; store.set('muted', muted); applyMute();
+    if (muted) { stopAmbient(); stopRain(); }
+    else { startAmbient(); startRain(); }
   };
-  const hide = document.getElementById('hide'), ui = document.getElementById('ui');
+  applyMute();
+
+  const hide = $('hide'), ui = $('ui');
   hide.onclick = () => {
     ui.hidden = !ui.hidden;
     hide.setAttribute('aria-expanded', String(!ui.hidden));
     hide.textContent = ui.hidden ? 'Bedienung einblenden' : 'Bedienung ausblenden';
   };
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden || !running) return;
-    if (Date.now() >= endAt) finish(true);
-    else holdWake();
+    if (document.hidden || mode !== 'running') return;
+    if (Date.now() >= endAt) finish(true); else holdWake();
   });
   window.addEventListener('pagehide', () => finish(false));
-  draw();
+  window.addEventListener('resize', () => { resize(); if (mode === 'finished') draw(); });
+
+  resize(); resetFire(); updateMm();
+  startLoop();
 })();
 </script>
 </body>

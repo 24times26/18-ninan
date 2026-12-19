@@ -15,10 +15,11 @@
 
 ## Optionale Ziel-Funktionen
 
-- [ ] Holz nachlegen per Tipp
-- [ ] Marshmallow-Minispiel
+- [x] Holz nachlegen per Tipp (Scheit fällt, Funkenflug, Feuer wird grösser)
+- [x] Marshmallow-Minispiel (Höhe = Hitze, kann Feuer fangen, Bewertung)
 - [ ] Kamin statt Lagerfeuer
-- [ ] Regen-Geräusch dazu
+- [x] Regen-Geräusch dazu (inkl. Tropfen, Zischen und Dampf)
+- [x] Anfachen (Button oder nach oben wischen) und Stochern (ins Feuer tippen)
 
 ## Rahmen
 
@@ -38,4 +39,5 @@ Den Inhalt von [`PROMPT.md`](PROMPT.md) in Claude, ChatGPT oder ein anderes Mode
 - Aktive Prompting-Zeit: 1 Session
 - Von Hand korrigiert: nein
 - Bester Prompt: PROMPT.md unverändert
+- Upgrade 19.12.: Optik neu (Nachthimmel, Bäume, Steinring, Glutbett, Holz mit Glutrissen, Funken, Rauch), Klang neu (Grollen + echtes Knacken), Aktionen
 - Link: https://24times26.github.io/18-ninan/
