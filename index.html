@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#050304">
-<title>Ninan · Tür 18 · 24times26</title>
+<title>Ninan · Tür 24 · 24times26</title>
 <style>
   :root { --bg:#050304; --fg:#fff4e5; --acc:#ffb066; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -33,22 +33,35 @@
   #hint,#feedback,#wakeNote { margin:0; font-size:.78rem; color:#ffdbc8; text-align:center; }
   #hint { opacity:.65; }
   :focus-visible { outline:3px solid currentColor; outline-offset:3px; }
+  [hidden]{display:none!important}
+  button{touch-action:manipulation}
+  #scenes{gap:5px}
+  .scene-choice{min-height:36px;min-width:0;font-size:.78rem;padding:5px 10px;border-radius:12px;border:1px solid #cda17b65;background:#281911b8;color:#f5d9b3}
+  .scene-choice[aria-pressed=true]{background:#f1c58d;color:#432417;border-color:#f1c58d}
+  #label{font:normal clamp(25px,5vw,39px)/1 Georgia,serif;letter-spacing:.08em}
+  #label small{display:block;font:700 9px/1.5 system-ui;letter-spacing:.18em;color:#e4b58f;margin-bottom:4px}
+  #hide{top:max(10px,env(safe-area-inset-top));font-size:.73rem;padding:5px 9px}
+  #ui{gap:5px;padding-top:24px}
+  @media(max-height:720px){#ui{gap:4px;padding-top:19px} .tbtn,.act,#mute,#hide{min-height:36px;padding:4px 9px;font-size:.73rem} #hint,#feedback,#wakeNote{font-size:.69rem}#startBtn{min-height:37px}}
   @media (prefers-reduced-motion: reduce) { #dim { transition:none; } }
 </style>
 </head>
 <body>
-<canvas id="cv" aria-label="Lagerfeuer. Tippen zum Stochern, nach oben wischen zum Anfachen."></canvas>
+<canvas id="cv" aria-label="Lagerfeuer. Ziehe ein Holzscheit vom Stapel direkt in die Glut. Tippen zum Stochern, nach oben wischen zum Anfachen."></canvas>
 <div id="dim"></div>
-<div id="label">Ninan</div>
-<button id="hide" aria-expanded="true">Bedienung ausblenden</button>
+<div id="label"><small>24times26 · Tür 24</small>Ninan</div>
+<button id="hide" aria-expanded="true" aria-label="Bedienung ausblenden">⛶ UI aus</button>
 <div id="ui">
   <div id="state">Timer wählen und starten</div>
   <div class="row" id="acts">
-    <button class="act" id="woodBtn">🪵 Holz</button>
+    <button class="act" id="woodBtn" aria-label="Holz nachlegen">🪵 Holz nachlegen</button>
     <button class="act" id="fanBtn">💨 Anfachen</button>
     <button class="act" id="pokeBtn">✨ Stochern</button>
     <button class="act" id="mmBtn">🍡 Marshmallow</button>
     <button class="act" id="rainBtn" aria-pressed="false">🌧️ Regen</button>
+  </div>
+  <div class="row" id="scenes" role="group" aria-label="Umgebung">
+    <button class="scene-choice" data-scene="hearth">Kamin</button><button class="scene-choice" data-scene="snow">Winterwald</button><button class="scene-choice" data-scene="night">Sternennacht</button>
   </div>
   <div class="row" id="times">
     <button class="tbtn" data-min="10">10 Min</button>
@@ -57,7 +70,7 @@
     <button class="tbtn" data-min="60">60 Min</button>
   </div>
   <div class="row"><button id="startBtn">Feuer starten</button><button id="mute" aria-pressed="false">Ton aus</button></div>
-  <p id="hint">Tippe ins Feuer zum Stochern · Wische hoch zum Anfachen</p>
+  <p id="hint">Ziehe ein Scheit aus dem Stapel ins Feuer · Wische hoch zum Anfachen</p>
   <p id="feedback" role="status" hidden></p>
   <p id="wakeNote" role="status" hidden>Der Bildschirm kann sich während des Timers automatisch sperren.</p>
 </div>
@@ -85,6 +98,9 @@
   let fuel = .55, boost = 0, flick = 1, flameBudget = 0, sparkBudget = 0, smokeBudget = 0;
   let flames = [], sparks = [], smoke = [], drops = [], logs = [], coals = [], stars = [];
   let scene = null, front = null, vign = null, mm = null;
+  let setting = store.get('scene','hearth'); if(!['hearth','snow','night'].includes(setting))setting='hearth';
+  const STACK_MAX=8;let stock=STACK_MAX, dragWood=null, woodSelected=false;
+  const snowflakes=Array.from({length:64},()=>({x:rnd(),y:rnd(),v:.02+rnd()*.035,r:.7+rnd()*1.5}));
   let eaten = store.get('eaten', 0), perfect = store.get('perfect', 0);
 
   // ---------- Sprites ----------
@@ -159,6 +175,7 @@
       x.beginPath(); x.moveTo(px - w, y0); x.lineTo(px, y0 - h * .38); x.lineTo(px + w, y0); x.closePath(); x.fill();
     }
   }
+  function snowHash(row,x){return Math.abs(Math.floor(row*17+x*13))}
   function buildScene() {
     const R = seeded(4242);
     let x;
@@ -180,9 +197,31 @@
       if (Math.abs(px - bx) < 150 * S) continue;
       pine(x, px, hy + (14 + R() * 12) * S, (90 + R() * 90) * S, '#040508');
     }
+    if(setting==='snow'){
+      const snowR=seeded(888);gr=x.createLinearGradient(0,hy,0,H);gr.addColorStop(0,'#455568');gr.addColorStop(.45,'#28343c');gr.addColorStop(1,'#132126');x.fillStyle=gr;x.fillRect(0,hy,W,H-hy);
+      for(let i=0;i<25;i++){const xx=snowR()*W, yy=hy+snowR()*(H-hy);x.fillStyle='rgba(207,219,232,.06)';x.beginPath();x.ellipse(xx,yy,(15+snowR()*70)*S,3*S,0,0,7);x.fill()}
+      for(let xx=-20;xx<W+20;xx+=35*S){const yy=hy+10*S, hh=(55+snowR()*65)*S;pine(x,xx,yy,hh,'#101e2b');for(let j=0;j<3;j++){let top=yy-hh*(1-j*.23),ww=hh*(.13+j*.06);x.fillStyle='#8194a7';x.beginPath();x.moveTo(xx,top);x.lineTo(xx-ww*.7,top+hh*.26);x.lineTo(xx+ww*.5,top+hh*.22);x.closePath();x.fill()}}
+    }
+    if(setting==='hearth'){
+      const wall=x.createLinearGradient(0,0,W,H);wall.addColorStop(0,'#38291c');wall.addColorStop(.5,'#251a13');wall.addColorStop(1,'#160e0b');x.fillStyle=wall;x.fillRect(0,0,W,H);
+      const foot=by+40*S;
+      x.fillStyle='#3c281b';x.fillRect(0,foot,W,H-foot);
+      x.strokeStyle='#2b1d16';x.lineWidth=1.5;for(let yy=foot;yy<H;yy+=25*S){x.beginPath();x.moveTo(0,yy);x.lineTo(W,yy);x.stroke()}
+      // Rustic masonry, arched firebox, heavy wooden mantel.
+      const hw=153*S, top=by-247*S, left=bx-hw, right=bx+hw;
+      const stoneGr=x.createLinearGradient(left,top,right,by);stoneGr.addColorStop(0,'#6f5140');stoneGr.addColorStop(.45,'#49352d');stoneGr.addColorStop(1,'#5a3e32');x.fillStyle=stoneGr;x.fillRect(left,top,hw*2,foot-top);
+      for(let row=0,yy=top;yy<foot;row++,yy+=22*S){for(let xx=left-(row%2)*18*S;xx<right;xx+=41*S){x.fillStyle=['#916551','#785341','#664637','#583b32'][(snowHash(row,xx)&3)];x.fillRect(Math.max(xx,left)+1,yy+1,Math.min(40*S,right-Math.max(xx,left))-2,20*S)}}
+      x.fillStyle='#130b09';x.beginPath();x.moveTo(bx-105*S,foot);x.lineTo(bx-105*S,by-122*S);x.quadraticCurveTo(bx-105*S,by-212*S,bx,by-212*S);x.quadraticCurveTo(bx+105*S,by-212*S,bx+105*S,by-122*S);x.lineTo(bx+105*S,foot);x.closePath();x.fill();
+      x.strokeStyle='#9c7456';x.lineWidth=7*S;x.stroke();
+      gr=x.createLinearGradient(0,top-16*S,0,top+2*S);gr.addColorStop(0,'#8e6040');gr.addColorStop(1,'#392014');x.fillStyle=gr;x.fillRect(left-13*S,top-13*S,hw*2+26*S,18*S);
+      // Evergreen garland with warm fairy lights and small stockings.
+      for(let i=0;i<34;i++){let xx=left+i*(hw*2/33), yy=top-14*S+Math.sin(i*.24)*4*S;x.strokeStyle=i%2?'#476249':'#254735';x.lineWidth=3*S;x.beginPath();x.moveTo(xx-6*S,yy+6*S);x.lineTo(xx,yy-12*S);x.lineTo(xx+8*S,yy+7*S);x.stroke();if(i%3===0){x.fillStyle='#f8c783';x.beginPath();x.arc(xx,yy+2*S,1.8*S,0,7);x.fill()}}
+      for(const sign of [-1,1]){let xx=bx+sign*125*S,yy=top+3*S;x.fillStyle='#bb4745';x.beginPath();x.moveTo(xx-9*S,yy);x.lineTo(xx+9*S,yy);x.lineTo(xx+9*S,yy+22*S);x.quadraticCurveTo(xx+20*S,yy+24*S,xx+14*S,yy+34*S);x.lineTo(xx-6*S,yy+31*S);x.closePath();x.fill();x.fillStyle='#eee0c9';x.fillRect(xx-10*S,yy-3*S,20*S,7*S)}
+      x.fillStyle='#2b1c17';x.fillRect(left-8*S,foot-8*S,hw*2+16*S,12*S);
+    }
     // Steinring
     const st = [];
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < (setting==='hearth'?0:16); i++) {
       const a = i / 16 * Math.PI * 2 + (R() - .5) * .2;
       st.push({ a, cx: bx + Math.cos(a) * 128 * S, cy: by + 10 * S + Math.sin(a) * 34 * S, rx: (18 + R() * 9) * S, ry: (11 + R() * 5) * S, s: R() * 1e9 | 0 });
     }
@@ -213,7 +252,10 @@
     W = window.innerWidth; H = window.innerHeight;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     S = Math.min(W / 420, H / 760);
-    bx = W / 2; by = H * .6; hy = Math.max(H * .28, by - 150 * S);
+    bx=W/2;
+    const uiH=$('ui').hidden?0:$('ui').getBoundingClientRect().height;
+    by=Math.min(H*.60,Math.max(H*.38,H-uiH-76*S));hy=Math.max(H*.20,by-150*S);
+    dragWood=null;woodSelected=false;
     buildScene();
   }
 
@@ -231,7 +273,7 @@
       { dx: -14, dy: -6, ang: -.3, len: 190, v: 0, flip: false, burn: .4, base: true, drop: 1, ph: 2, sp: .8 },
       { dx: 14, dy: -6, ang: -.3, len: 190, v: 1, flip: true, burn: .45, base: true, drop: 1, ph: 3, sp: 1.3 }
     ];
-    fuel = .55; boost = 0; flames = []; sparks = []; smoke = []; mm = null; updateMm();
+    fuel = .55; boost = 0; flames = []; sparks = []; smoke = []; mm = null; stock=STACK_MAX; dragWood=null; woodSelected=false; updateMm(); updateWood();
   }
 
   function spawnFlame(x, y, scale, f) {
@@ -250,7 +292,8 @@
   }
   function logPos(l) {
     const d = l.drop < 1 ? bounce(l.drop) : 1;
-    return { x: bx + l.dx * S, y: by + l.dy * S - (1 - d) * (by + 120), d };
+    const x=bx+l.dx*S,y=by+l.dy*S;
+    return {x:x+(1-d)*(l.fromX==null?0:l.fromX*S-l.dx*S),y:y+(1-d)*(l.fromY==null?-(by+120):l.fromY*S-l.dy*S),d};
   }
   function bounce(t) {
     const n = 7.5625, d = 2.75;
@@ -381,6 +424,33 @@
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
 
+  function pileGeometry(){
+    const scale=Math.max(.5,Math.min(S,W*.24/104));
+    const x=Math.min(W-56*scale-8,bx+159*S),y=by+49*S;
+    return{x,y,scale,w:108*scale,h:75*scale};
+  }
+  function pileHit(x,y){const p=pileGeometry();return Math.abs(x-p.x)<p.w*.6&&y>p.y-p.h*.78&&y<p.y+p.h*.38}
+  function fireHit(x,y){return Math.abs(x-bx)<122*S&&y>by-155*S&&y<by+38*S}
+  function freshCount(){return logs.filter(l=>!l.base&&l.burn<1.4).length}
+  function updateWood(){
+    const b=$('woodBtn');b.textContent=stock?'🪵 Holz ('+stock+')':'🪵 Stapel füllen';b.setAttribute('aria-label',stock?'Holz nachlegen, '+stock+' Scheite im Stapel':'Holzstapel auffüllen')
+  }
+  function drawStack(){
+    const p=pileGeometry(),n=stock-(dragWood?1:0);
+    ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.scale,p.scale);
+    ctx.fillStyle='#120b08aa';ctx.beginPath();ctx.ellipse(0,7,61,12,0,0,7);ctx.fill();
+    // Each visible log is a separate, textured piece.
+    for(let i=0;i<n;i++){const row=i<3?0:i<6?1:2;const col=i<3?i:i<6?i-3:i-6;
+      ctx.save();ctx.translate((col-(row===2?.5:1))*22,-row*15-(i%3)*2);ctx.rotate(-.13+(i%3)*.09);ctx.drawImage(LOGS[i%4].body,-42,-11,84,22);ctx.restore()}
+    ctx.font='700 11px system-ui';ctx.textAlign='center';ctx.fillStyle='#ffdeb7';ctx.shadowColor='#0a0402';ctx.shadowBlur=5;ctx.fillText(stock?'HOLZ · '+stock:'STAPEL LEER',0,24);
+    if(woodSelected||dragWood){ctx.strokeStyle='#eec08b';ctx.lineWidth=1.5;ctx.setLineDash([4,4]);ctx.strokeRect(-58,-52,116,67)}
+    ctx.restore();
+  }
+  function drawDrag(){
+    if(!dragWood&&!woodSelected)return;
+    ctx.save();ctx.strokeStyle='#ffd2a0';ctx.globalAlpha=.82;ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.beginPath();ctx.ellipse(bx,by,118*S,37*S,0,0,7);ctx.stroke();ctx.restore();
+    if(dragWood){ctx.save();ctx.translate(dragWood.x,dragWood.y);ctx.rotate(-.16);ctx.shadowColor='#100600';ctx.shadowBlur=7;ctx.drawImage(LOGS[dragWood.v].body,-80*S,-18*S,160*S,36*S);ctx.restore()}
+  }
   function draw() {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     if (mode === 'finished') { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height); return; }
@@ -390,7 +460,7 @@
 
     ctx.fillStyle = '#fff';
     const sa = rainOn ? .2 : 1;
-    for (const s of stars) { ctx.globalAlpha = sa * s.b * (.55 + .45 * Math.sin(time * s.sp + s.ph)); ctx.fillRect(s.x, s.y, s.r, s.r); }
+    for (const s of setting==='hearth'?[]:stars) { ctx.globalAlpha = sa * s.b * (.55 + .45 * Math.sin(time * s.sp + s.ph)); ctx.fillRect(s.x, s.y, s.r, s.r); }
     ctx.globalAlpha = 1;
 
     // Feuerschein auf Umgebung
@@ -419,6 +489,13 @@
     // Flammen
     ctx.globalCompositeOperation = 'lighter';
     glowAt(GLOWY, bx, by - 70 * S * fl, 260 * S * (.5 + .5 * fl), 420 * S * (.5 + .5 * fl), .2 * f * flick);
+    if(f>.03){
+      for(let i=0;i<4;i++){
+        const xx=bx+(i-1.5)*19*S,yy=by-12*S,hh=(85+24*Math.sin(time*(4+i*.7)+i))*S*Math.min(1.45,fl+.17),ww=(19+i%2*8)*S;
+        const sway=Math.sin(time*4+i*2)*13*S,gr=ctx.createLinearGradient(xx,yy,xx,yy-hh);gr.addColorStop(0,'rgba(255,191,64,.68)');gr.addColorStop(.39,'rgba(255,133,24,.57)');gr.addColorStop(.76,'rgba(255,72,12,.14)');gr.addColorStop(1,'rgba(255,64,5,0)');
+        ctx.fillStyle=gr;ctx.globalAlpha=Math.min(1,f)*.72;ctx.beginPath();ctx.moveTo(xx-ww*.68,yy);ctx.bezierCurveTo(xx-ww,yy-hh*.32,xx+sway-ww*.3,yy-hh*.66,xx+sway,yy-hh);ctx.bezierCurveTo(xx+sway+ww*.16,yy-hh*.62,xx+ww,yy-hh*.22,xx+ww*.65,yy);ctx.closePath();ctx.fill();
+      }
+    }
     for (const p of flames) {
       const t = p.life / p.max;
       const spr = t < .07 ? FIRE[0] : t < .3 ? FIRE[1] : t < .62 ? FIRE[2] : FIRE[3];
@@ -447,7 +524,9 @@
       ctx.stroke();
     }
 
+    if(setting==='snow'&&!rainOn){ctx.fillStyle='#d5e5f2';for(const p of snowflakes){const yy=((p.y+time*p.v)%1)*H,xx=(p.x+.012*Math.sin(time*.7+p.y*20))*W;ctx.globalAlpha=.3+.35*p.r/2.2;ctx.beginPath();ctx.arc(xx,yy,p.r*S,0,7);ctx.fill()}ctx.globalAlpha=1}
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(vign, 0, 0);
+    ctx.setTransform(dpr,0,0,dpr,0,0);drawStack();drawDrag();
     if (mode === 'running') {
       const o = (.75 * (1 - timerK())).toFixed(2);
       if (dim.style.opacity !== o) dim.style.opacity = o;
@@ -584,16 +663,16 @@
   // ---------- Aktionen ----------
   const woodBtn = $('woodBtn'), fanBtn = $('fanBtn'), pokeBtn = $('pokeBtn'), mmBtn = $('mmBtn'), rainBtn = $('rainBtn');
   const actBtns = [woodBtn, fanBtn, pokeBtn, mmBtn];
-  function addLog() {
-    if (mode === 'finished') return;
-    const fresh = logs.filter(l => !l.base && l.burn < 1.4).length;
-    if (fresh >= 5) { message('Genug Holz drauf – lass es erst etwas herunterbrennen.'); return; }
-    message('');
-    const flip = rnd() < .5;
-    logs.push({ dx: gauss() * 28, dy: -12 - rnd() * 16, ang: (rnd() < .5 ? -1 : 1) * (.08 + rnd() * .4), len: 150 + rnd() * 40,
-      v: (rnd() * LOGS.length) | 0, flip, burn: 0, base: false, drop: 0, ph: rnd() * 7, sp: .6 + rnd() });
-    sfx(() => whoosh(.35, .08));
+  function addLog(origin){
+    if(mode==='finished')return false;
+    if(stock<=0){message('Der Stapel ist leer. Tippe auf «Stapel füllen».');return false}
+    if(freshCount()>=5){message('Genug Holz drauf – lass es erst etwas herunterbrennen.');return false}
+    const from=origin||pileGeometry(),flip=rnd()<.5;
+    stock--;woodSelected=false;dragWood=null;updateWood();message('');
+    logs.push({dx:gauss()*28,dy:-12-rnd()*16,ang:(rnd()<.5?-1:1)*(.08+rnd()*.4),len:150+rnd()*40,v:from.v??stock%4,flip,burn:0,base:false,drop:0,ph:rnd()*7,sp:.6+rnd(),fromX:(from.x-bx)/S,fromY:(from.y-by)/S});
+    sfx(()=>whoosh(.35,.08));return true;
   }
+  function woodButton(){if(mode==='finished')return;if(stock===0){stock=STACK_MAX;updateWood();message('Der Holzstapel ist wieder gefüllt.');return}addLog()}
   function fan() {
     if (mode === 'finished') return;
     if (mm && mm.burning) { mm.burning = false; message('Ausgepustet! Jetzt schnell essen – oder weiterrösten.'); sfx(() => whoosh(.5, .3)); return; }
@@ -609,7 +688,7 @@
   }
   function updateMm() {
     mmBtn.textContent = mm ? 'Essen 😋' : '🍡 Marshmallow';
-    hint.textContent = mm ? 'Ziehe den Marshmallow hoch oder runter – näher heisst heisser' : 'Tippe ins Feuer zum Stochern · Wische hoch zum Anfachen';
+    hint.textContent = mm ? 'Ziehe den Marshmallow hoch oder runter – näher heisst heisser' : 'Ziehe ein Scheit aus dem Stapel ins Feuer · Wische hoch zum Anfachen';
   }
   function toggleMm() {
     if (mode === 'finished') return;
@@ -632,29 +711,47 @@
     rainBtn.setAttribute('aria-pressed', String(on));
     if (on) startRain(); else stopRain();
   }
-  woodBtn.onclick = addLog; fanBtn.onclick = fan; mmBtn.onclick = toggleMm;
+  woodBtn.onclick = woodButton; fanBtn.onclick = fan; mmBtn.onclick = toggleMm;
   pokeBtn.onclick = () => poke(bx + gauss() * 60 * S, by - 10 * S);
   rainBtn.onclick = () => setRain(!rainOn);
   rainBtn.setAttribute('aria-pressed', String(rainOn));
 
-  let ptr = null;
-  const mmMove = y => { if (mm) mm.y = clamp(y, by - 330 * S, by - 70 * S); };
-  cv.addEventListener('pointerdown', e => {
-    if (mode === 'finished') return;
-    ptr = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
-    try { cv.setPointerCapture(e.pointerId); } catch {}
-    mmMove(e.clientY);
+  let ptr=null;
+  const mmMove=y=>{if(mm)mm.y=clamp(y,by-330*S,by-70*S)};
+  cv.addEventListener('pointerdown',e=>{
+    if(mode==='finished'||!e.isPrimary||e.button!==0||ptr)return;
+    const x=e.clientX,y=e.clientY,fromPile=pileHit(x,y);
+    if(fromPile&&stock===0){stock=STACK_MAX;updateWood();message('Der Holzstapel ist wieder gefüllt.');return}
+    if(fromPile&&freshCount()>=5){message('Genug Holz drauf – lass es erst etwas herunterbrennen.');return}
+    ptr={x,y,t:performance.now(),id:e.pointerId,kind:fromPile?'wood':woodSelected?'place':'fire'};
+    try{cv.setPointerCapture(e.pointerId)}catch{}
+    if(fromPile){woodSelected=false;dragWood={x,y,v:(stock-1)%4};message('Ziehe das Scheit in die Glut.')}
+    else if(ptr.kind==='fire')mmMove(y);
   });
-  cv.addEventListener('pointermove', e => { if (ptr && ptr.id === e.pointerId) mmMove(e.clientY); });
-  cv.addEventListener('pointerup', e => {
-    if (!ptr || ptr.id !== e.pointerId) return;
-    const p = ptr; ptr = null;
-    if (mm) return;
-    const dy = p.y - e.clientY, moved = Math.hypot(e.clientX - p.x, dy);
-    if (dy > 60 && performance.now() - p.t < 700) fan();
-    else if (moved < 20) poke(e.clientX, e.clientY);
+  cv.addEventListener('pointermove',e=>{
+    if(!ptr||ptr.id!==e.pointerId)return;
+    if(ptr.kind==='wood'&&dragWood){dragWood.x=e.clientX;dragWood.y=e.clientY}
+    else if(ptr.kind==='fire')mmMove(e.clientY)
   });
-  cv.addEventListener('pointercancel', () => { ptr = null; });
+  cv.addEventListener('pointerup',e=>{
+    if(!ptr||ptr.id!==e.pointerId)return;
+    const p=ptr;ptr=null;const x=e.clientX,y=e.clientY,moved=Math.hypot(x-p.x,y-p.y);
+    if(p.kind==='wood'){const wood=dragWood;dragWood=null;
+      if(fireHit(x,y)){addLog({...wood,x,y})}
+      else if(moved<18){woodSelected=true;message('Tippe in die Glut, um das Scheit abzulegen.')}
+      else{woodSelected=false;message('Scheit zurück auf dem Stapel.')}
+      return
+    }
+    if(p.kind==='place'){if(fireHit(x,y))addLog({x,y,v:(stock-1)%4});else{woodSelected=false;message('Scheit zurück auf dem Stapel.')}return}
+    if(mm)return;
+    if(p.y-y>60&&performance.now()-p.t<700)fan();else if(moved<20&&fireHit(x,y))poke(x,y)
+  });
+  function cancelPointer(){ptr=null;dragWood=null;woodSelected=false}
+  cv.addEventListener('pointercancel',cancelPointer);
+  cv.addEventListener('lostpointercapture',()=>{if(ptr)cancelPointer()});
+  const sceneButtons=[...document.querySelectorAll('.scene-choice')];
+  function selectScene(value){setting=value;store.set('scene',setting);sceneButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scene===setting)));if(W){buildScene();if(mode==='finished')draw()}}
+  sceneButtons.forEach(b=>b.onclick=()=>selectScene(b.dataset.scene));selectScene(setting);
 
   // ---------- Timer, Wake Lock ----------
   const options = [...document.querySelectorAll('.tbtn')];
@@ -698,7 +795,7 @@
   }
   function finish(expired) {
     if (mode !== 'running') return;
-    mode = 'finished';
+    mode = 'finished'; cancelPointer();
     clearTimeout(deadline); cancelAnimationFrame(raf);
     stopAmbient(); stopRain();
     flames = []; sparks = []; smoke = []; mm = null; updateMm();
@@ -729,7 +826,8 @@
   hide.onclick = () => {
     ui.hidden = !ui.hidden;
     hide.setAttribute('aria-expanded', String(!ui.hidden));
-    hide.textContent = ui.hidden ? 'Bedienung einblenden' : 'Bedienung ausblenden';
+    hide.textContent = ui.hidden ? '⛶ UI an' : '⛶ UI aus';
+    hide.setAttribute('aria-label',ui.hidden?'Bedienung einblenden':'Bedienung ausblenden');
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || mode !== 'running') return;
@@ -738,7 +836,7 @@
   window.addEventListener('pagehide', () => finish(false));
   window.addEventListener('resize', () => { resize(); if (mode === 'finished') draw(); });
 
-  resize(); resetFire(); updateMm();
+  resize(); resetFire(); updateMm(); updateWood();
   startLoop();
 })();
 </script>
